@@ -13,3 +13,15 @@ npm install
 npm start      # http://localhost:3000/api/health
 npm test       # runs the test suite with node:test
 ```
+
+## Database
+
+Postgres and Redis run in Docker for local development (host ports 5434 and 6380):
+
+```sh
+npm run db:up     # start Postgres and Redis
+npm run migrate   # apply migrations/*.sql (safe to re-run)
+```
+
+The schema enforces one ball per `(match_id, seq)` and one prediction per fan per
+over. `over_no` is 0-based. DB tests are skipped when Postgres is not running.
