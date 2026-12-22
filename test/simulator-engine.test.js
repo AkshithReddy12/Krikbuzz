@@ -46,6 +46,29 @@ test('every completed over has exactly six legal balls from one bowler', () => {
   }
 });
 
+test('only wides and no-balls are illegal, and over_no is 0-based in each innings', () => {
+  for (let seed = 1; seed <= 50; seed++) {
+    const legalBalls = { 1: 0, 2: 0 };
+    for (const b of playGame(seed).balls) {
+      assert.equal(b.is_legal, !['wide', 'noball'].includes(b.extra_type));
+      assert.equal(b.over_no, Math.floor(legalBalls[b.innings] / 6));
+      if (b.is_legal) legalBalls[b.innings] += 1;
+    }
+  }
+});
+
+test('no bowler bowls consecutive overs or more than four in an innings', () => {
+  for (let seed = 1; seed <= 50; seed++) {
+    const { balls } = playGame(seed);
+    for (const innings of [1, 2]) {
+      const bowlers = []; // index is over_no
+      for (const b of balls.filter((x) => x.innings === innings)) bowlers[b.over_no] = b.bowler;
+      bowlers.forEach((name, over) => assert.notEqual(name, bowlers[over - 1]));
+      for (const name of bowlers) assert.ok(bowlers.filter((x) => x === name).length <= 4);
+    }
+  }
+});
+
 test('a dismissed batter never bats again', () => {
   for (let seed = 1; seed <= 50; seed++) {
     const out = new Set();
@@ -70,6 +93,9 @@ test('strike changes on odd runs and at the end of an over, not on a wide', () =
   const ball = { runs_bat: 0, extras: 0, extra_type: null, is_legal: true, wicket_kind: null };
   assert.equal(applyBall(start, { ...ball, runs_bat: 1 }).striker, start.nonStriker);
   assert.equal(applyBall(start, { ...ball, runs_bat: 2 }).striker, start.striker);
+  for (const extra_type of ['bye', 'legbye']) {
+    assert.equal(applyBall(start, { ...ball, extras: 1, extra_type }).striker, start.nonStriker);
+  }
   assert.equal(applyBall(start, { ...ball, extras: 1, extra_type: 'wide', is_legal: false }).striker, start.striker);
   assert.equal(applyBall({ ...start, legalBalls: 5 }, ball).striker, start.nonStriker);
 });
