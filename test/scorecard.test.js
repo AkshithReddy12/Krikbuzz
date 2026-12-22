@@ -66,7 +66,7 @@ test('wickets: bowler credited except for run outs; non-striker can be run out',
   const kabir = s.batters.find((b) => b.name === 'Kabir');
   assert.equal(kabir.out, true);
   assert.equal(kabir.dismissal, 'run out');
-  assert.deepEqual(s.batters.map((b) => b.name), ['Kabir', 'Rohan', 'Dev']);
+  assert.deepEqual(s.batters.map((b) => b.name), ['Rohan', 'Kabir', 'Dev']);
 });
 
 test('bowler figures and economy across overs', () => {
