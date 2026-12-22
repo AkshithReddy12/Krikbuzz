@@ -41,3 +41,7 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every ball after `seq` in order. Without `since`, the current game |
 
 A ball's `over` is 0-based. `seq` never restarts, even when the demo match loops.
+
+`/ws?matchId=demo&since=<seq>` sends every ball after `seq` in order, then live balls, each
+as `{ "type": "ball", "seq": 126, ... }`. To reconnect, send the last `seq` you received.
+Without `since`, only new balls are sent.
