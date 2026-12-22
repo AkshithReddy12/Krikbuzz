@@ -25,3 +25,9 @@ npm run migrate   # apply migrations/*.sql (safe to re-run)
 
 The schema enforces one ball per `(match_id, seq)` and one prediction per fan per
 over. `over_no` is 0-based. DB tests are skipped when Postgres is not running.
+
+## Demo match simulator
+
+The server bowls a ball every 2.5 seconds in the `demo` match, forever. With
+several instances running, one bowls and the others stand by to take over. Set
+`SIMULATOR=off` or `SIM_INTERVAL_MS` in the environment to change this.
