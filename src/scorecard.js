@@ -50,8 +50,8 @@ export function summarizeInnings(balls, innings) {
     if (b.extra_type) extras[b.extra_type] += b.extras;
     if (b.is_legal) legalBalls += 1;
 
-    batterEntry(batters, b.non_striker, batters.size);
     const bat = batterEntry(batters, b.batter, batters.size);
+    batterEntry(batters, b.non_striker, batters.size);
     bat.runs += b.runs_bat;
     if (b.extra_type !== 'wide') bat.balls += 1;
     if (b.runs_bat === 4) bat.fours += 1;

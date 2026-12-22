@@ -8,6 +8,7 @@ export const config = Object.freeze({
   isProduction: env.NODE_ENV === 'production',
   databaseUrl: env.DATABASE_URL || 'postgres://krikbuzz:krikbuzz@localhost:5434/krikbuzz',
   dbPoolSize: Number(env.DB_POOL_SIZE) || 10,
+  dbTimeoutMs: Number(env.DB_TIMEOUT_MS) || 5000,
   simulatorEnabled: env.SIMULATOR !== 'off',
   simulatorIntervalMs: Number(env.SIM_INTERVAL_MS) || 2500,
 });

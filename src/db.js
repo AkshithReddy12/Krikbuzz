@@ -6,26 +6,14 @@ import { config } from './config.js';
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
   max: config.dbPoolSize,
+  // Fail instead of waiting forever on a frozen connection. The pool discards
+  // a connection whose query failed.
+  connectionTimeoutMillis: config.dbTimeoutMs,
+  query_timeout: config.dbTimeoutMs,
 });
 
 pool.on('error', (err) => console.error('postgres pool error', err));
 
 export function query(text, params) {
   return pool.query(text, params);
-}
-
-// Runs fn(client) inside BEGIN/COMMIT, rolling back on any error.
-export async function withTransaction(fn) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
 }

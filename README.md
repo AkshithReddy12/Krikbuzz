@@ -30,3 +30,14 @@ over. `over_no` is 0-based. DB tests are skipped when Postgres is not running.
 
 The server bowls a ball every 2.5 seconds in the `demo` match, forever. With several
 instances, one bowls and the others stand by. Settings are listed in `.env.example`.
+
+## API
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/health` | `{ "status": "ok" }` |
+| `GET /api/matches` | `{ matches }`, live first, each with its current score |
+| `GET /api/matches/:id` | `{ match, scorecard }` for the current game |
+| `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every ball after `seq` in order. Without `since`, the current game |
+
+A ball's `over` is 0-based. `seq` never restarts, even when the demo match loops.

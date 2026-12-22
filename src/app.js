@@ -1,4 +1,5 @@
 import express from 'express';
+import { matchesRouter } from './routes/matches.js';
 
 // Builds the Express app without starting a server, so tests can mount it
 // on a random port and production can attach the WebSocket hub to it later.
@@ -10,6 +11,8 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
+
+  app.use('/api/matches', matchesRouter);
 
   // Unknown API routes answer in JSON instead of Express's HTML page.
   app.use('/api', (_req, res) => {
