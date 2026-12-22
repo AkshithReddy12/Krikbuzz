@@ -6,4 +6,6 @@ export const config = Object.freeze({
   port: Number(env.PORT) || 3000,
   nodeEnv: env.NODE_ENV || 'development',
   isProduction: env.NODE_ENV === 'production',
+  databaseUrl: env.DATABASE_URL || 'postgres://krikbuzz:krikbuzz@localhost:5434/krikbuzz',
+  dbPoolSize: Number(env.DB_POOL_SIZE) || 10,
 });
