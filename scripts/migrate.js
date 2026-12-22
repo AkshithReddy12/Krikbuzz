@@ -3,14 +3,21 @@
 // lock makes the second runner wait, then find nothing left to do.
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { pool, withTransaction } from '../src/db.js';
+import pg from 'pg';
+import { config } from '../src/config.js';
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url));
 const LOCK_ID = 7_120_001;
 
 export async function migrate({ log = console.log } = {}) {
   const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort();
-  return withTransaction(async (client) => {
+  // Own connection: migrations may run longer than the pool's query timeout.
+  const client = new pg.Client({
+    connectionString: config.databaseUrl, connectionTimeoutMillis: config.dbTimeoutMs,
+  });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock($1)', [LOCK_ID]);
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
@@ -24,17 +31,17 @@ export async function migrate({ log = console.log } = {}) {
       applied.push(file);
       log(`applied ${file}`);
     }
+    await client.query('COMMIT');
     if (applied.length === 0) log('database is up to date');
     return applied;
-  });
+  } finally {
+    await client.end(); // rolls back if we did not reach COMMIT
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  migrate()
-    .then(() => pool.end())
-    .catch(async (err) => {
-      console.error('migration failed:', err.message);
-      await pool.end();
-      process.exit(1);
-    });
+  migrate().catch((err) => {
+    console.error('migration failed:', err.message);
+    process.exitCode = 1;
+  });
 }
