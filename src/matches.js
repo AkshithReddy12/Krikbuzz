@@ -35,7 +35,11 @@ const publicMatch = (row) => ({
   game: row.game,
 });
 
+// Checks since and matchId values that come from clients.
+export const isSeq = (value) => typeof value === 'string' && /^\d{1,15}$/.test(value);
+
 export async function getMatch(id) {
+  if (!/^[\w-]{1,64}$/.test(id ?? '')) return null;
   const { rows } = await query('SELECT * FROM matches WHERE id = $1', [id]);
   return rows[0] ?? null;
 }
@@ -75,9 +79,9 @@ export async function gameBalls(match) {
 }
 
 // Every ball after seq, across games: this is what a reconnecting fan missed.
-export async function ballsSince(matchId, seq) {
+export async function ballsSince(matchId, seq, limit = null) {
   const { rows } = await query(
-    'SELECT * FROM balls WHERE match_id = $1 AND seq > $2::bigint ORDER BY seq', [matchId, seq],
+    'SELECT * FROM balls WHERE match_id = $1 AND seq > $2::bigint ORDER BY seq LIMIT $3', [matchId, seq, limit],
   );
   return rows;
 }
