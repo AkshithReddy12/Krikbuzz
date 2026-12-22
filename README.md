@@ -39,6 +39,13 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 | `GET /api/matches` | `{ matches }`, live first, each with its current score |
 | `GET /api/matches/:id` | `{ match, scorecard }` for the current game |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every ball after `seq` in order. Without `since`, the current game |
+| `POST /api/auth/signup` with `{ email, password, name }` | `{ token, user }` |
+| `POST /api/auth/login` with `{ email, password }` | `{ token, user }` |
+| `GET /api/auth/me` | `{ user }` |
+| `POST /api/matches/:id/simulate` with `{ balls }` | Admins only: bowls 1 to 36 balls now |
+
+Send the token as `Authorization: Bearer <token>`. New accounts are fans; make an admin
+with `npm run set-role -- someone@example.com admin`.
 
 A ball's `over` is 0-based. `seq` never restarts, even when the demo match loops.
 

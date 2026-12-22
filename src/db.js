@@ -12,7 +12,7 @@ export const pool = new pg.Pool({
   query_timeout: config.dbTimeoutMs,
 });
 
-pool.on('error', (err) => console.error('postgres pool error', err));
+pool.on('error', (err) => console.error('postgres pool error:', err.message));
 
 export function query(text, params) {
   return pool.query(text, params);

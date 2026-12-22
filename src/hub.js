@@ -7,7 +7,9 @@ import { ballsSince, getMatch, isSeq, publicBall } from './matches.js';
 
 const frame = (row) => ({ seq: row.seq, data: JSON.stringify({ type: 'ball', ...publicBall(row) }) });
 
-export function createHub({ pollMs = 400, heartbeatMs = 30_000, maxBufferedBytes = 1e6, replayBatch = 500 } = {}) {
+export function createHub({
+  pollMs = 400, heartbeatMs = 30_000, maxBufferedBytes = 1e6, replayBatch = 500, closeMs = 5000,
+} = {}) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   const channels = new Map(); // matchId -> { fans, lastSeq, reading, readAgain }
 
@@ -117,6 +119,8 @@ export function createHub({ pollMs = 400, heartbeatMs = 30_000, maxBufferedBytes
     close() {
       [poll, heartbeat].forEach((timer) => clearInterval(timer));
       wss.clients.forEach((ws) => ws.close(1001, 'server restarting'));
+      // A frozen fan never answers the close, and must not hold up a deploy.
+      setTimeout(() => wss.clients.forEach((ws) => ws.terminate()), closeMs).unref();
     },
   };
 }

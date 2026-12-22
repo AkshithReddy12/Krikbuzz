@@ -13,10 +13,13 @@
     "dev": "node --watch src/server.js",
     "test": "node --test \"test/**/*.test.js\"",
     "migrate": "node scripts/migrate.js",
+    "set-role": "node scripts/set-role.js",
     "db:up": "docker compose up -d --wait"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
     "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
     "ws": "^8.23.4"
   }
