@@ -1,4 +1,5 @@
 import express from 'express';
+import { authRouter } from './routes/auth.js';
 import { matchesRouter } from './routes/matches.js';
 
 // Builds the Express app without starting a server, so tests can mount it
@@ -12,6 +13,7 @@ export function createApp() {
     res.json({ status: 'ok' });
   });
 
+  app.use('/api/auth', authRouter);
   app.use('/api/matches', matchesRouter);
 
   // Unknown API routes answer in JSON instead of Express's HTML page.
