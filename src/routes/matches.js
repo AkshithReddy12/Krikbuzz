@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin, requireUser } from '../auth.js';
 import { ballsSince, gameBalls, getMatch, isSeq, listMatches, matchDetail, publicBall } from '../matches.js';
-import { BUCKETS, myPredictions, predict } from '../predictions.js';
+import { BUCKETS, leaderboard, myPredictions, predict } from '../predictions.js';
 import { TEAMS } from '../simulator/engine.js';
 import { createSimulator } from '../simulator/runner.js';
 
@@ -41,7 +41,7 @@ matchesRouter.post('/:id/simulate', requireUser, requireAdmin, async (req, res) 
   if (!TEAMS[req.match.team_a] || !TEAMS[req.match.team_b]) {
     return res.status(422).json({ error: 'no_players_for_this_match' });
   }
-  const simulator = createSimulator({ matchId: req.match.id });
+  const simulator = createSimulator({ matchId: req.match.id, onScored: req.app.locals.onScored });
   const balls = [];
   try {
     while (balls.length < count) {
@@ -57,7 +57,8 @@ matchesRouter.post('/:id/simulate', requireUser, requireAdmin, async (req, res) 
   res.json({ balls });
 });
 
-// Takes any over of the current game that has not started yet.
+// Takes any over that has not started yet. During innings 2, innings 1 overs
+// count for the next game; the answer's `game` says which.
 matchesRouter.post('/:id/predictions', requireUser, async (req, res) => {
   const { innings, over, bucket } = req.body ?? {};
   const lastOver = req.match.overs_per_innings - 1;
@@ -73,4 +74,8 @@ matchesRouter.post('/:id/predictions', requireUser, async (req, res) => {
 
 matchesRouter.get('/:id/predictions', requireUser, async (req, res) => {
   res.json({ predictions: await myPredictions(req.match.id, req.user.id) });
+});
+
+matchesRouter.get('/:id/leaderboard', async (req, res) => {
+  res.json({ leaderboard: await leaderboard(req.match.id) });
 });

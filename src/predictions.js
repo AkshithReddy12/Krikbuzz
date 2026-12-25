@@ -8,13 +8,20 @@ const PUBLIC_COLUMNS = 'game, innings, over_no AS "over", bucket, points';
 // The lock check and the insert are one statement, and a ball is only sent to
 // fans once it is stored, so anyone who has seen the over's first ball is too
 // late. A UNIQUE constraint stops a second prediction, even in a race.
+//
+// A new game only starts with its first ball, which also locks that over. So
+// once innings 2 is under way, innings 1 means the next game's innings 1.
 export async function predict({ match, userId, innings, over, bucket }) {
   try {
     const { rows } = await query(
-      `INSERT INTO predictions (match_id, user_id, game, innings, over_no, bucket)
-       SELECT m.id, $2, m.game, $3::smallint, $4::smallint, $5 FROM matches m
-       WHERE m.id = $1 AND m.status <> 'completed' AND NOT EXISTS (
-         SELECT 1 FROM balls b WHERE b.match_id = m.id AND b.game = m.game
+      `WITH target AS (
+         SELECT m.id, m.game + ($3 = 1 AND EXISTS (
+           SELECT 1 FROM balls b WHERE b.match_id = m.id AND b.game = m.game AND b.innings = 2))::int AS game
+         FROM matches m WHERE m.id = $1 AND m.status <> 'completed')
+       INSERT INTO predictions (match_id, user_id, game, innings, over_no, bucket)
+       SELECT t.id, $2, t.game, $3::smallint, $4::smallint, $5 FROM target t
+       WHERE NOT EXISTS (
+         SELECT 1 FROM balls b WHERE b.match_id = t.id AND b.game = t.game
          AND (b.innings, b.over_no) >= ($3::smallint, $4::smallint))
        RETURNING ${PUBLIC_COLUMNS}`,
       [match.id, userId, innings, over, bucket],
@@ -50,6 +57,21 @@ export async function scoreFinishedOvers(matchId) {
     [matchId, BUCKETS],
   );
   return rowCount;
+}
+
+// The top 50. Fans with equal points share a rank. Adds up every game of the
+// match, so points survive when the demo loops.
+export async function leaderboard(matchId) {
+  const { rows } = await query(
+    `SELECT rank() OVER (ORDER BY sum(coalesce(p.points, 0)) DESC)::int AS rank,
+       u.id::int AS "userId", u.name, sum(coalesce(p.points, 0))::int AS points,
+       count(p.points)::int AS scored
+     FROM predictions p JOIN users u ON u.id = p.user_id
+     WHERE p.match_id = $1
+     GROUP BY u.id ORDER BY points DESC, scored, u.id LIMIT 50`,
+    [matchId],
+  );
+  return rows;
 }
 
 export async function myPredictions(matchId, userId) {

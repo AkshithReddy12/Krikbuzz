@@ -1,6 +1,7 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
 import { createHub } from './hub.js';
+import { leaderboard } from './predictions.js';
 import { createSimulator } from './simulator/runner.js';
 
 const app = createApp();
@@ -11,9 +12,16 @@ const server = app.listen(config.port, () => {
 const hub = createHub();
 hub.attach(server);
 
+// Runs after an over is scored, whether the match or an admin bowled it.
+const sendLeaderboard = async (matchId) => {
+  hub.broadcast(matchId, { type: 'leaderboard', leaderboard: await leaderboard(matchId) });
+};
+app.locals.onScored = sendLeaderboard;
+
 const simulator = createSimulator({
   intervalMs: config.simulatorIntervalMs,
   onBall: (ball) => hub.wake(ball.match_id),
+  onScored: sendLeaderboard,
 });
 if (config.simulatorEnabled) simulator.start();
 

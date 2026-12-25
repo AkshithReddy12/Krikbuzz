@@ -12,7 +12,7 @@ const STANDBY_MS = 250; // how often a standby checks if the leader is gone
 const RETRY_MS = 500; // wait after an error, e.g. the database is down
 
 export function createSimulator({
-  matchId = 'demo', intervalMs = 2500, rng = Math.random, onBall = () => {},
+  matchId = 'demo', intervalMs = 2500, rng = Math.random, onBall = () => {}, onScored = async () => {},
   databaseUrl = config.databaseUrl, dbTimeoutMs = 2000,
 } = {}) {
   let client;
@@ -85,20 +85,21 @@ export function createSimulator({
     return inserted.rows[0];
   }
 
-  // Never awaited, and uses the shared pool: slow scoring can't hold up balls.
+  // Never awaited, and uses the shared pool: slow scoring, or a slow onScored,
+  // can't hold up balls.
   // One run at a time. The next over's call scores anything a failure left.
   async function score() {
     scoreAgain = scoring;
     if (scoring) return;
     scoring = true;
-    try {
-      do {
-        scoreAgain = false;
-        await scoreFinishedOvers(matchId);
-      } while (scoreAgain);
-    } catch (err) {
-      console.error('scoring failed, will retry:', err.message);
-    }
+    do {
+      scoreAgain = false;
+      try {
+        if (await scoreFinishedOvers(matchId)) await onScored(matchId);
+      } catch (err) {
+        console.error('scoring or leaderboard failed:', err.message);
+      }
+    } while (scoreAgain);
     scoring = false;
   }
 
