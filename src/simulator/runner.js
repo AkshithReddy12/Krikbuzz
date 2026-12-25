@@ -1,6 +1,6 @@
 // Drives a live match: one ball per tick, stored with the next seq.
 // Only one process may bowl: the leader holds a per-match Postgres advisory
-// lock. The lock and all simulator queries share one dedicated connection, so
+// lock. The lock and all ball queries share one dedicated connection, so
 // losing that connection always means losing the lead, and never a stuck pool.
 import pg from 'pg';
 import { config } from '../config.js';
@@ -12,7 +12,7 @@ const STANDBY_MS = 250; // how often a standby checks if the leader is gone
 const RETRY_MS = 500; // wait after an error, e.g. the database is down
 
 export function createSimulator({
-  matchId = 'demo', intervalMs = 2500, rng = Math.random, onBall = () => {}, onScored = () => {},
+  matchId = 'demo', intervalMs = 2500, rng = Math.random, onBall = () => {},
   databaseUrl = config.databaseUrl, dbTimeoutMs = 2000,
 } = {}) {
   let client;
@@ -21,9 +21,10 @@ export function createSimulator({
   let state;
   let timer;
   let stopped = false;
+  let scoring = false, scoreAgain = false;
 
   // If the connection goes silent, both ends give up: we do after dbTimeoutMs,
-  // Postgres through the idle timeouts, which frees the lock for a standby.
+  // Postgres through its own timeouts, which frees the lock for a standby.
   async function connect() {
     if (client) return;
     const idleMs = intervalMs + dbTimeoutMs;
@@ -32,7 +33,7 @@ export function createSimulator({
       application_name: `simulator:${matchId}`,
       connectionTimeoutMillis: dbTimeoutMs,
       query_timeout: dbTimeoutMs,
-      options: `-c idle_session_timeout=${idleMs} -c idle_in_transaction_session_timeout=${idleMs}`,
+      options: `-c statement_timeout=${dbTimeoutMs} -c idle_session_timeout=${idleMs} -c idle_in_transaction_session_timeout=${idleMs}`,
     });
     c.on('error', () => client === c && disconnect());
     client = c;
@@ -84,14 +85,21 @@ export function createSimulator({
     return inserted.rows[0];
   }
 
-  // The ball is already stored and sent, so a failure here must not undo it.
-  // The next over's call scores anything left over.
+  // Never awaited, and uses the shared pool: slow scoring can't hold up balls.
+  // One run at a time. The next over's call scores anything a failure left.
   async function score() {
+    scoreAgain = scoring;
+    if (scoring) return;
+    scoring = true;
     try {
-      if (await scoreFinishedOvers(client, matchId)) onScored(matchId);
+      do {
+        scoreAgain = false;
+        await scoreFinishedOvers(matchId);
+      } while (scoreAgain);
     } catch (err) {
       console.error('scoring failed, will retry:', err.message);
     }
+    scoring = false;
   }
 
   // Bowls one ball. Any failure disconnects, so the next tick starts clean.
@@ -104,7 +112,7 @@ export function createSimulator({
       const next = advance(applyBall(state, ball), match);
       setNext(next);
       onBall(ball, next.status);
-      if (state.ballsThisOver === 0 || ball.ball_in_over === 1) await score();
+      if (state.ballsThisOver === 0 || ball.ball_in_over === 1) score();
       return ball;
     } catch (err) {
       disconnect();

@@ -10,6 +10,7 @@ export const pool = new pg.Pool({
   // a connection whose query failed.
   connectionTimeoutMillis: config.dbTimeoutMs,
   query_timeout: config.dbTimeoutMs,
+  statement_timeout: config.dbTimeoutMs, // ends it on the server too
 });
 
 pool.on('error', (err) => console.error('postgres pool error:', err.message));

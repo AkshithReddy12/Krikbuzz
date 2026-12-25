@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin, requireUser } from '../auth.js';
 import { ballsSince, gameBalls, getMatch, isSeq, listMatches, matchDetail, publicBall } from '../matches.js';
-import { BUCKETS, leaderboard, myPredictions, predict } from '../predictions.js';
+import { BUCKETS, myPredictions, predict } from '../predictions.js';
 import { TEAMS } from '../simulator/engine.js';
 import { createSimulator } from '../simulator/runner.js';
 
@@ -41,7 +41,7 @@ matchesRouter.post('/:id/simulate', requireUser, requireAdmin, async (req, res) 
   if (!TEAMS[req.match.team_a] || !TEAMS[req.match.team_b]) {
     return res.status(422).json({ error: 'no_players_for_this_match' });
   }
-  const simulator = createSimulator({ matchId: req.match.id, onScored: req.app.locals.onScored });
+  const simulator = createSimulator({ matchId: req.match.id });
   const balls = [];
   try {
     while (balls.length < count) {
@@ -73,8 +73,4 @@ matchesRouter.post('/:id/predictions', requireUser, async (req, res) => {
 
 matchesRouter.get('/:id/predictions', requireUser, async (req, res) => {
   res.json({ predictions: await myPredictions(req.match.id, req.user.id) });
-});
-
-matchesRouter.get('/:id/leaderboard', async (req, res) => {
-  res.json({ leaderboard: await leaderboard(req.match.id) });
 });

@@ -44,7 +44,6 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 | `GET /api/auth/me` | `{ user }` |
 | `POST /api/matches/:id/predictions` with `{ innings, over, bucket }` | `{ prediction }`, or `409` if the over has started or you already predicted it |
 | `GET /api/matches/:id/predictions` | `{ predictions }`, your own, newest first |
-| `GET /api/matches/:id/leaderboard` | `{ leaderboard }`, also sent live as `{ "type": "leaderboard" }` |
 | `POST /api/matches/:id/simulate` with `{ balls }` | Admins only: bowls 1 to 36 balls now |
 
 Send the token as `Authorization: Bearer <token>`. New accounts are fans; make an admin

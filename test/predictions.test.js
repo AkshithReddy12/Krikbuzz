@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createApp } from '../src/app.js';
 import { signUp } from '../src/auth.js';
 import { pool, query } from '../src/db.js';
@@ -25,6 +26,10 @@ after(async () => {
   }
   await pool.end();
 });
+
+async function until(check) {
+  for (let i = 0; !(await check()); i++) assert.ok(await sleep(10, i < 300), 'timed out');
+}
 
 // Gives each test its own match of three-over innings, and a way to add fans.
 function predictionTest(name, fn) {
@@ -59,8 +64,7 @@ function predictionTest(name, fn) {
         );
       }
     };
-    const board = async () => (await call('GET', 'leaderboard')).leaderboard;
-    await fn({ id, fan, over, board, score: () => scoreFinishedOvers(pool, id) });
+    await fn({ id, fan, over, score: () => scoreFinishedOvers(id) });
   });
 }
 
@@ -97,7 +101,7 @@ predictionTest('bad input and missing login are refused', async ({ fan, id }) =>
   assert.equal(res.status, 401);
 });
 
-predictionTest('scores 10, 3 or 0, once, and ranks the leaderboard', async ({ fan, over, score, board }) => {
+predictionTest('scores 10, 3 or 0, and only once', async ({ fan, over, score }) => {
   const fans = { low: await fan('low'), mid: await fan('mid'), high: await fan('high') };
   const buckets = { low: '0-5', mid: '6-10', high: '11+' };
   for (const [who, f] of Object.entries(fans)) for (const o of [0, 1, 2]) await f.predict(1, o, buckets[who]);
@@ -115,32 +119,23 @@ predictionTest('scores 10, 3 or 0, once, and ranks the leaderboard', async ({ fa
   assert.deepEqual(await points(fans.low), [10, 3, 0]);
   assert.deepEqual(await points(fans.mid), [3, 10, 3]);
   assert.deepEqual(await points(fans.high), [0, 3, 10]);
-  assert.deepEqual((await board()).map((r) => [r.rank, r.name, r.points, r.scored]),
-    [[1, 'mid', 16, 3], [2, 'low', 13, 3], [2, 'high', 13, 3]]);
 });
 
 predictionTest('a running match scores overs by itself, across games', async ({ id, fan }) => {
-  const { predict, mine } = await fan('live');
-  let scored = 0;
-  const sim = createSimulator({ matchId: id, onScored: () => { scored += 1; } });
+  const { predict } = await fan('live');
+  const sim = createSimulator({ matchId: id });
   for (let ball; (ball?.game ?? 1) < 3; ball = await sim.tick()) {
     if (ball && ball.ball_in_over !== 1) continue;
     for (const o of [0, 1, 2]) for (const i of [1, 2]) await predict(i, o, '6-10');
   }
   sim.stop();
-  const { rows } = await query(
-    `SELECT game, innings, over_no AS over, sum(runs_bat + extras)::int AS runs FROM balls
-     WHERE match_id = $1 AND game < 3 GROUP BY 1, 2, 3`, [id],
-  );
-  const played = (await mine()).filter((p) => p.game < 3 && p.points !== null);
-  assert.ok(played.length >= 6 && scored >= 6);
-  for (const p of played) {
-    const { runs } = rows.find((r) => r.game === p.game && r.innings === p.innings && r.over === p.over);
-    assert.equal(p.points, runs >= 6 && runs <= 10 ? 10 : 3);
-  }
-  const missed = rows.filter((r) => (r.game === 1 || r.innings > 1 || r.over > 0))
-    .filter((r) => !played.some((p) => p.game === r.game && p.innings === r.innings && p.over === r.over));
-  assert.deepEqual(missed, []);
+  // Overs without the right points. Only over 0 of game 2 can't be predicted yet.
+  const wrong = async () => (await query(
+    `SELECT 1 FROM (SELECT game, innings, over_no, sum(runs_bat + extras) AS runs FROM balls
+       WHERE match_id = $1 AND game < 3 GROUP BY 1, 2, 3) o
+     LEFT JOIN (SELECT * FROM predictions WHERE match_id = $1) p USING (game, innings, over_no)
+     WHERE points IS DISTINCT FROM CASE WHEN runs BETWEEN 6 AND 10 THEN 10 ELSE 3 END`, [id])).rowCount;
+  await until(async () => (await wrong()) === 1);
 });
 
 predictionTest('an over cut short by a win is scored when the next ball is bowled', async ({ id, fan }) => {
@@ -152,5 +147,21 @@ predictionTest('an over cut short by a win is scored when the next ball is bowle
   do ball = await sim.tick(); while (ball.game === 1);
   sim.stop();
   assert.equal(ball.seq, 23);
-  assert.equal((await mine())[0].points, 10);
+  await until(async () => (await mine())[0].points === 10);
+});
+
+predictionTest('balls keep coming while scoring is blocked', async ({ id, fan }) => {
+  const { predict, mine } = await fan('stuck');
+  await predict(1, 0, '6-10');
+  await predict(1, 1, '6-10'); // this over ends while over 0 is still being scored
+  const blocker = await pool.connect();
+  await blocker.query('BEGIN');
+  await blocker.query('SELECT 1 FROM predictions WHERE match_id = $1 FOR UPDATE', [id]);
+  const sim = createSimulator({ matchId: id, rng: () => 0.4 });
+  const start = Date.now();
+  for (let i = 0; i < 15; i++) await sim.tick();
+  sim.stop();
+  blocker.release(true); // closes the connection, which drops the lock
+  assert.ok(Date.now() - start < 1500, 'balls waited for scoring');
+  await until(async () => (await mine()).every((p) => p.points === 10));
 });

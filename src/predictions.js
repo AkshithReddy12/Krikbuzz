@@ -29,8 +29,8 @@ export async function predict({ match, userId, innings, over, bucket }) {
 // Scores every unscored prediction whose over is finished: it has six legal
 // balls, or play has moved past it (an innings can end mid-over). Safe to
 // repeat, so an over missed in a crash is scored next time. Returns the count.
-export async function scoreFinishedOvers(client, matchId) {
-  const { rowCount } = await client.query(
+export async function scoreFinishedOvers(matchId) {
+  const { rowCount } = await query(
     `WITH overs AS (
        SELECT b.game, b.innings, b.over_no, sum(b.runs_bat + b.extras) AS runs,
          count(*) FILTER (WHERE b.is_legal) = 6
@@ -50,20 +50,6 @@ export async function scoreFinishedOvers(client, matchId) {
     [matchId, BUCKETS],
   );
   return rowCount;
-}
-
-// Adds up every game of the match, so points survive when the demo loops.
-export async function leaderboard(matchId) {
-  const { rows } = await query(
-    `SELECT rank() OVER (ORDER BY sum(coalesce(p.points, 0)) DESC)::int AS rank,
-       u.id::int AS "userId", u.name, sum(coalesce(p.points, 0))::int AS points,
-       count(p.points)::int AS scored
-     FROM predictions p JOIN users u ON u.id = p.user_id
-     WHERE p.match_id = $1
-     GROUP BY u.id ORDER BY points DESC, scored, u.id LIMIT 50`,
-    [matchId],
-  );
-  return rows;
 }
 
 export async function myPredictions(matchId, userId) {

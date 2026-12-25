@@ -116,7 +116,6 @@ authTest('simulate is for admins only, and a role change applies at once', async
   await query('UPDATE balls SET seq = 7 WHERE match_id = $1 AND seq = 1', [RUN]);
   assert.deepEqual((await simulate({ balls: 9 })).body.balls?.map((b) => b.seq), [5, 6]);
   await query('UPDATE balls SET seq = 1 WHERE match_id = $1 AND seq = 7', [RUN]);
-  // Colliding calls report what they stored, or a 409.
   const calls = await Promise.all(Array.from({ length: 6 }, () => simulate({ balls: 20 })));
   assert.ok(calls.every((c) => (c.status === 200 && c.body.balls.length) || c.body.error === 'match_busy'));
   const reported = calls.flatMap((c) => c.body.balls ?? []).map((b) => b.seq).sort((a, b) => a - b);
