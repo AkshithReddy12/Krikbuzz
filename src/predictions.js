@@ -9,22 +9,24 @@ const PUBLIC_COLUMNS = 'game, innings, over_no AS "over", bucket, points';
 // fans once it is stored, so anyone who has seen the over's first ball is too
 // late. A UNIQUE constraint stops a second prediction, even in a race.
 //
-// A new game only starts with its first ball, which also locks that over. So
-// once innings 2 is under way, innings 1 means the next game's innings 1.
-export async function predict({ match, userId, innings, over, bucket }) {
+// A prediction is for the current game unless `game` names the next one. That
+// is open for innings 1 while innings 2 is under way: a new game only starts
+// with its first ball, which is too late to predict its first over.
+export async function predict({ match, userId, game = null, innings, over, bucket }) {
   try {
     const { rows } = await query(
       `WITH target AS (
-         SELECT m.id, m.game + ($3 = 1 AND EXISTS (
-           SELECT 1 FROM balls b WHERE b.match_id = m.id AND b.game = m.game AND b.innings = 2))::int AS game
-         FROM matches m WHERE m.id = $1 AND m.status <> 'completed')
+         SELECT m.id, coalesce($6::int, m.game) AS game FROM matches m
+         WHERE m.id = $1 AND m.status <> 'completed' AND (coalesce($6::int, m.game) = m.game
+           OR ($6::int = m.game + 1 AND $3 = 1 AND EXISTS (
+             SELECT 1 FROM balls b WHERE b.match_id = m.id AND b.game = m.game AND b.innings = 2))))
        INSERT INTO predictions (match_id, user_id, game, innings, over_no, bucket)
        SELECT t.id, $2, t.game, $3::smallint, $4::smallint, $5 FROM target t
        WHERE NOT EXISTS (
          SELECT 1 FROM balls b WHERE b.match_id = t.id AND b.game = t.game
          AND (b.innings, b.over_no) >= ($3::smallint, $4::smallint))
        RETURNING ${PUBLIC_COLUMNS}`,
-      [match.id, userId, innings, over, bucket],
+      [match.id, userId, innings, over, bucket, game],
     );
     return rows[0] ? { prediction: rows[0] } : { refused: 'locked' };
   } catch (err) {

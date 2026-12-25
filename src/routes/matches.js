@@ -57,17 +57,18 @@ matchesRouter.post('/:id/simulate', requireUser, requireAdmin, async (req, res) 
   res.json({ balls });
 });
 
-// Takes any over that has not started yet. During innings 2, innings 1 overs
-// count for the next game; the answer's `game` says which.
+// Takes any over that has not started yet. `game` is optional: during innings 2,
+// the next game's number opens its innings 1.
 matchesRouter.post('/:id/predictions', requireUser, async (req, res) => {
-  const { innings, over, bucket } = req.body ?? {};
+  const { game, innings, over, bucket } = req.body ?? {};
   const lastOver = req.match.overs_per_innings - 1;
   const problem =
+    (game !== undefined && !(Number.isInteger(game) && game >= 1 && game < 2 ** 31) && 'game must be a positive whole number') ||
     (innings !== 1 && innings !== 2 && 'innings must be 1 or 2') ||
     (!(Number.isInteger(over) && over >= 0 && over <= lastOver) && `over must be 0 to ${lastOver}`) ||
     (!BUCKETS.includes(bucket) && `bucket must be one of ${BUCKETS.join(', ')}`);
   if (problem) return res.status(400).json({ error: problem });
-  const { prediction, refused } = await predict({ match: req.match, userId: req.user.id, innings, over, bucket });
+  const { prediction, refused } = await predict({ match: req.match, userId: req.user.id, game, innings, over, bucket });
   if (refused) return res.status(409).json({ error: refused });
   res.status(201).json({ prediction });
 });

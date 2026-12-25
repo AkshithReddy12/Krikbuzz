@@ -51,7 +51,7 @@ function predictionTest(name, fn) {
     };
     const fan = async (who) => {
       const { token, user } = await signUp({ email: `${id}-${who}@test.local`, password: 'correct horse', name: who });
-      const predict = (innings, over, bucket) => call('POST', 'predictions', token, { innings, over, bucket });
+      const predict = (innings, over, bucket, game) => call('POST', 'predictions', token, { innings, over, bucket, game });
       return { user, predict, mine: async () => (await call('GET', 'predictions', token)).predictions };
     };
     let seq = 0;
@@ -85,15 +85,18 @@ predictionTest('an over locks at its first ball, and so do all earlier overs', a
   await over(2, 0, [1]);
 });
 
-predictionTest('during innings 2, innings 1 overs count for the next game', async ({ fan, over }) => {
+predictionTest('during innings 2, the next game opens only when asked for', async ({ fan, over }) => {
   const { predict } = await fan('early');
   await over(1, 2, [1]);
-  assert.equal((await predict(1, 0, '0-5')).error, 'locked');
+  assert.equal((await predict(1, 0, '0-5', 2)).error, 'locked', 'too early');
   await over(2, 0, [1]);
-  assert.equal((await predict(1, 0, '0-5')).prediction.game, 2);
-  assert.equal((await predict(1, 0, '0-5')).error, 'already_predicted');
-  assert.equal((await predict(2, 0, '0-5')).error, 'locked');
-  assert.equal((await predict(2, 1, '0-5')).prediction.game, 1);
+  for (const overNo of [0, 1, 2]) assert.equal((await predict(1, overNo, '0-5')).error, 'locked', 'already played');
+  assert.equal((await predict(1, 0, '0-5', 2)).prediction.game, 2);
+  assert.equal((await predict(1, 0, '6-10', 2)).error, 'already_predicted');
+  for (const [innings, game] of [[1, 1], [1, 3], [2, 2]]) {
+    assert.equal((await predict(innings, 1, '0-5', game)).error, 'locked', `innings ${innings} of game ${game}`);
+  }
+  assert.equal((await predict(2, 1, '0-5', 1)).prediction.game, 1);
 });
 
 predictionTest('ten racing requests store one prediction', async ({ fan }) => {
@@ -106,7 +109,8 @@ predictionTest('ten racing requests store one prediction', async ({ fan }) => {
 
 predictionTest('bad input and missing login are refused', async ({ fan, id }) => {
   const { predict } = await fan('bad');
-  for (const args of [[3, 0, '0-5'], ['1', 0, '0-5'], [1, -1, '0-5'], [1, 3, '0-5'], [1, 0.5, '0-5'], [1, 0, '6'], [1, 0]]) {
+  for (const args of [[3, 0, '0-5'], ['1', 0, '0-5'], [1, -1, '0-5'], [1, 3, '0-5'], [1, 0.5, '0-5'], [1, 0, '6'], [1, 0], [1, 0, '0-5', '1'],
+    [1, 0, '0-5', 0], [1, 0, '0-5', 2 ** 31]]) {
     assert.equal((await predict(...args)).status, 400, JSON.stringify(args));
   }
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api/matches/${id}/predictions`, { method: 'POST' });
@@ -144,6 +148,7 @@ predictionTest('a running match scores overs by itself, across games', async ({ 
   for (let ball; (ball?.game ?? 1) < 3; ball = await sim.tick()) {
     if (ball && ball.ball_in_over !== 1) continue;
     for (const o of [0, 1, 2]) for (const i of [1, 2]) await predict(i, o, '6-10');
+    if (ball?.innings === 2) await predict(1, 0, '6-10', ball.game + 1);
   }
   sim.stop();
   // Overs without the right points.
