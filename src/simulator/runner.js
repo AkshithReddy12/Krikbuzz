@@ -4,6 +4,7 @@
 // losing that connection always means losing the lead, and never a stuck pool.
 import pg from 'pg';
 import { config } from '../config.js';
+import { scoreFinishedOvers } from '../predictions.js';
 import { advance, applyBall, generateBall, stateFromBalls } from './engine.js';
 
 const LOCK_CLASS = 7_120_002;
@@ -11,7 +12,7 @@ const STANDBY_MS = 250; // how often a standby checks if the leader is gone
 const RETRY_MS = 500; // wait after an error, e.g. the database is down
 
 export function createSimulator({
-  matchId = 'demo', intervalMs = 2500, rng = Math.random, onBall = () => {},
+  matchId = 'demo', intervalMs = 2500, rng = Math.random, onBall = () => {}, onScored = () => {},
   databaseUrl = config.databaseUrl, dbTimeoutMs = 2000,
 } = {}) {
   let client;
@@ -73,7 +74,7 @@ export function createSimulator({
        WHERE id = $1 AND last_seq = $3 RETURNING last_seq`,
       [matchId, match.game, match.last_seq],
     );
-    if (!rows[0]) throw new Error('another simulator bowled this ball');
+    if (!rows[0]) throw Object.assign(new Error('another simulator bowled this ball'), { code: 'MATCH_BUSY' });
     const inserted = await client.query(
       `INSERT INTO balls (match_id, seq, ${cols.join(', ')})
        VALUES ($1, $2, ${cols.map((_, i) => `$${i + 3}`).join(', ')}) RETURNING *`,
@@ -81,6 +82,16 @@ export function createSimulator({
     );
     await client.query('COMMIT');
     return inserted.rows[0];
+  }
+
+  // The ball is already stored and sent, so a failure here must not undo it.
+  // The next over's call scores anything left over.
+  async function score() {
+    try {
+      if (await scoreFinishedOvers(client, matchId)) onScored(matchId);
+    } catch (err) {
+      console.error('scoring failed, will retry:', err.message);
+    }
   }
 
   // Bowls one ball. Any failure disconnects, so the next tick starts clean.
@@ -93,6 +104,7 @@ export function createSimulator({
       const next = advance(applyBall(state, ball), match);
       setNext(next);
       onBall(ball, next.status);
+      if (state.ballsThisOver === 0 || ball.ball_in_over === 1) await score();
       return ball;
     } catch (err) {
       disconnect();
