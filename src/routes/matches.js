@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin, requireUser } from '../auth.js';
 import { ballsSince, gameBalls, getMatch, isSeq, listMatches, matchDetail, publicBall } from '../matches.js';
+import { BUCKETS, myPredictions, predict } from '../predictions.js';
 import { TEAMS } from '../simulator/engine.js';
 import { createSimulator } from '../simulator/runner.js';
 
@@ -46,8 +47,30 @@ matchesRouter.post('/:id/simulate', requireUser, requireAdmin, async (req, res) 
     while (balls.length < count) {
       balls.push(publicBall(await simulator.tick().catch(() => simulator.tick())));
     }
+  } catch (err) {
+    // Report balls that were stored, so nobody retries and bowls them twice.
+    if (!balls.length && err.code === 'MATCH_BUSY') return res.status(409).json({ error: 'match_busy' });
+    if (!balls.length) throw err;
   } finally {
     simulator.stop();
   }
   res.json({ balls });
+});
+
+// Takes any over of the current game that has not started yet.
+matchesRouter.post('/:id/predictions', requireUser, async (req, res) => {
+  const { innings, over, bucket } = req.body ?? {};
+  const lastOver = req.match.overs_per_innings - 1;
+  const problem =
+    (innings !== 1 && innings !== 2 && 'innings must be 1 or 2') ||
+    (!(Number.isInteger(over) && over >= 0 && over <= lastOver) && `over must be 0 to ${lastOver}`) ||
+    (!BUCKETS.includes(bucket) && `bucket must be one of ${BUCKETS.join(', ')}`);
+  if (problem) return res.status(400).json({ error: problem });
+  const { prediction, refused } = await predict({ match: req.match, userId: req.user.id, innings, over, bucket });
+  if (refused) return res.status(409).json({ error: refused });
+  res.status(201).json({ prediction });
+});
+
+matchesRouter.get('/:id/predictions', requireUser, async (req, res) => {
+  res.json({ predictions: await myPredictions(req.match.id, req.user.id) });
 });

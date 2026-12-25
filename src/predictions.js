@@ -1,0 +1,62 @@
+// Predictions: fans guess how many runs an over will bring.
+import { query } from './db.js';
+
+export const BUCKETS = ['0-5', '6-10', '11+'];
+const PUBLIC_COLUMNS = 'game, innings, over_no AS "over", bucket, points';
+
+// Stores a prediction, or returns why not: 'locked' or 'already_predicted'.
+// The lock check and the insert are one statement, and a ball is only sent to
+// fans once it is stored, so anyone who has seen the over's first ball is too
+// late. A UNIQUE constraint stops a second prediction, even in a race.
+export async function predict({ match, userId, innings, over, bucket }) {
+  try {
+    const { rows } = await query(
+      `INSERT INTO predictions (match_id, user_id, game, innings, over_no, bucket)
+       SELECT m.id, $2, m.game, $3::smallint, $4::smallint, $5 FROM matches m
+       WHERE m.id = $1 AND m.status <> 'completed' AND NOT EXISTS (
+         SELECT 1 FROM balls b WHERE b.match_id = m.id AND b.game = m.game
+         AND (b.innings, b.over_no) >= ($3::smallint, $4::smallint))
+       RETURNING ${PUBLIC_COLUMNS}`,
+      [match.id, userId, innings, over, bucket],
+    );
+    return rows[0] ? { prediction: rows[0] } : { refused: 'locked' };
+  } catch (err) {
+    if (err.constraint === 'predictions_one_per_over') return { refused: 'already_predicted' };
+    throw err;
+  }
+}
+
+// Scores every unscored prediction whose over is finished: it has six legal
+// balls, or play has moved past it (an innings can end mid-over). Safe to
+// repeat, so an over missed in a crash is scored next time. Returns the count.
+export async function scoreFinishedOvers(matchId) {
+  const { rowCount } = await query(
+    `WITH overs AS (
+       SELECT b.game, b.innings, b.over_no, sum(b.runs_bat + b.extras) AS runs,
+         count(*) FILTER (WHERE b.is_legal) = 6
+           OR (b.game, b.innings, b.over_no) <> last_value((b.game, b.innings, b.over_no)) OVER (
+             ORDER BY b.game, b.innings, b.over_no ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+           ) AS finished
+       FROM balls b JOIN matches m ON m.id = b.match_id
+       WHERE b.match_id = $1 AND b.game >= m.game - 1
+       GROUP BY b.game, b.innings, b.over_no
+     )
+     UPDATE predictions p SET points = CASE
+         abs(array_position($2::text[], p.bucket) - CASE WHEN o.runs <= 5 THEN 1 WHEN o.runs <= 10 THEN 2 ELSE 3 END)
+         WHEN 0 THEN 10 WHEN 1 THEN 3 ELSE 0 END
+     FROM overs o
+     WHERE p.match_id = $1 AND p.points IS NULL AND o.finished
+       AND (p.game, p.innings, p.over_no) = (o.game, o.innings, o.over_no)`,
+    [matchId, BUCKETS],
+  );
+  return rowCount;
+}
+
+export async function myPredictions(matchId, userId) {
+  const { rows } = await query(
+    `SELECT ${PUBLIC_COLUMNS} FROM predictions WHERE match_id = $1 AND user_id = $2
+     ORDER BY game DESC, innings DESC, over_no DESC LIMIT 40`,
+    [matchId, userId],
+  );
+  return rows;
+}

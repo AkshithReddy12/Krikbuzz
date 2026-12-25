@@ -1,9 +1,10 @@
 // Drives a live match: one ball per tick, stored with the next seq.
 // Only one process may bowl: the leader holds a per-match Postgres advisory
-// lock. The lock and all simulator queries share one dedicated connection, so
+// lock. The lock and all ball queries share one dedicated connection, so
 // losing that connection always means losing the lead, and never a stuck pool.
 import pg from 'pg';
 import { config } from '../config.js';
+import { scoreFinishedOvers } from '../predictions.js';
 import { advance, applyBall, generateBall, stateFromBalls } from './engine.js';
 
 const LOCK_CLASS = 7_120_002;
@@ -20,9 +21,10 @@ export function createSimulator({
   let state;
   let timer;
   let stopped = false;
+  let scoring = false, scoreAgain = false;
 
   // If the connection goes silent, both ends give up: we do after dbTimeoutMs,
-  // Postgres through the idle timeouts, which frees the lock for a standby.
+  // Postgres through its own timeouts, which frees the lock for a standby.
   async function connect() {
     if (client) return;
     const idleMs = intervalMs + dbTimeoutMs;
@@ -31,7 +33,7 @@ export function createSimulator({
       application_name: `simulator:${matchId}`,
       connectionTimeoutMillis: dbTimeoutMs,
       query_timeout: dbTimeoutMs,
-      options: `-c idle_session_timeout=${idleMs} -c idle_in_transaction_session_timeout=${idleMs}`,
+      options: `-c statement_timeout=${dbTimeoutMs} -c idle_session_timeout=${idleMs} -c idle_in_transaction_session_timeout=${idleMs}`,
     });
     c.on('error', () => client === c && disconnect());
     client = c;
@@ -73,7 +75,7 @@ export function createSimulator({
        WHERE id = $1 AND last_seq = $3 RETURNING last_seq`,
       [matchId, match.game, match.last_seq],
     );
-    if (!rows[0]) throw new Error('another simulator bowled this ball');
+    if (!rows[0]) throw Object.assign(new Error('another simulator bowled this ball'), { code: 'MATCH_BUSY' });
     const inserted = await client.query(
       `INSERT INTO balls (match_id, seq, ${cols.join(', ')})
        VALUES ($1, $2, ${cols.map((_, i) => `$${i + 3}`).join(', ')}) RETURNING *`,
@@ -81,6 +83,23 @@ export function createSimulator({
     );
     await client.query('COMMIT');
     return inserted.rows[0];
+  }
+
+  // Never awaited, and uses the shared pool: slow scoring can't hold up balls.
+  // One run at a time. The next over's call scores anything a failure left.
+  async function score() {
+    scoreAgain = scoring;
+    if (scoring) return;
+    scoring = true;
+    try {
+      do {
+        scoreAgain = false;
+        await scoreFinishedOvers(matchId);
+      } while (scoreAgain);
+    } catch (err) {
+      console.error('scoring failed, will retry:', err.message);
+    }
+    scoring = false;
   }
 
   // Bowls one ball. Any failure disconnects, so the next tick starts clean.
@@ -93,6 +112,7 @@ export function createSimulator({
       const next = advance(applyBall(state, ball), match);
       setNext(next);
       onBall(ball, next.status);
+      if (state.ballsThisOver === 0 || ball.ball_in_over === 1) score();
       return ball;
     } catch (err) {
       disconnect();

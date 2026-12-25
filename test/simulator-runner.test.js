@@ -124,3 +124,14 @@ dbTest('losing the connection mid-ball never leaves two loops', async ({ t, matc
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(balls, stoppedAt);
 });
+
+dbTest('a blocked query ends on the server too, so the lock is freed', async ({ t, matchId, sim }) => {
+  const blocker = await pool.connect();
+  t.after(() => blocker.release(true));
+  await blocker.query('BEGIN');
+  await blocker.query('SELECT 1 FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
+  await assert.rejects(sim().tick(), /timeout/i);
+  await new Promise((r) => setTimeout(r, 300));
+  const left = await query('SELECT 1 FROM pg_stat_activity WHERE application_name = $1', [`simulator:${matchId}`]);
+  assert.equal(left.rowCount, 0);
+});

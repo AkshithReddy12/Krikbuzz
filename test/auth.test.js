@@ -112,6 +112,15 @@ authTest('simulate is for admins only, and a role change applies at once', async
   for (const balls of [0, 37, 1.5, '2']) assert.equal((await simulate({ balls })).status, 400);
   assert.equal((await simulate({}, token, `${RUN}-x`)).status, 422);
 
+  // Ball 7 can't be stored, so the call stops there and reports balls 5 and 6.
+  await query('UPDATE balls SET seq = 7 WHERE match_id = $1 AND seq = 1', [RUN]);
+  assert.deepEqual((await simulate({ balls: 9 })).body.balls?.map((b) => b.seq), [5, 6]);
+  await query('UPDATE balls SET seq = 1 WHERE match_id = $1 AND seq = 7', [RUN]);
+  const calls = await Promise.all(Array.from({ length: 6 }, () => simulate({ balls: 20 })));
+  assert.ok(calls.every((c) => (c.status === 200 && c.body.balls.length) || c.body.error === 'match_busy'));
+  const reported = calls.flatMap((c) => c.body.balls ?? []).map((b) => b.seq).sort((a, b) => a - b);
+  assert.deepEqual(reported, reported.map((_, i) => 7 + i));
+
   assert.equal(setRole(email, 'fan'), 0);
   assert.equal((await simulate({})).status, 403);
 });
