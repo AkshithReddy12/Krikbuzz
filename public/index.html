@@ -35,8 +35,17 @@
       <button type="button" role="tab" id="tab-feed" aria-controls="feed">Commentary</button>
       <button type="button" role="tab" id="tab-card" aria-controls="card">Scorecard</button>
       <button type="button" role="tab" id="tab-play" aria-controls="play">Predict</button>
+      <button type="button" role="tab" id="tab-chat" aria-controls="chat">Chat</button>
     </div>
-    <section id="feed" role="tabpanel" aria-labelledby="tab-feed" tabindex="0"><p class="empty">Loading the match</p></section>
+    <section id="feed" role="tabpanel" aria-labelledby="tab-feed" tabindex="0">
+      <form id="ask" class="line">
+        <label for="question">Ask the match</label>
+        <input id="question" name="question" maxlength="280" placeholder="Who has the most runs?" autocomplete="off" required>
+        <button>Ask</button>
+        <p role="status"></p>
+      </form>
+      <div id="timeline"><p class="empty">Loading the match</p></div>
+    </section>
     <section id="card" role="tabpanel" aria-labelledby="tab-card" tabindex="0"><p class="empty">Loading the scorecard</p></section>
     <section id="play" role="tabpanel" aria-labelledby="tab-play" tabindex="0">
       <h2 id="predict-title">Predictions open with the first ball</h2>
@@ -51,6 +60,18 @@
       <ul id="mine"></ul>
       <h2>Leaderboard</h2>
       <div id="leaders"></div>
+    </section>
+    <section id="chat" role="tabpanel" aria-labelledby="tab-chat" tabindex="0">
+      <h2>Fan chat</h2>
+      <form id="chat-form" class="line">
+        <label for="message">Message to other fans</label>
+        <input id="message" name="text" maxlength="280" autocomplete="off" aria-describedby="chat-hint" required>
+        <button>Send</button>
+        <p role="status"></p>
+      </form>
+      <p id="chat-hint">AI checks messages before they show. Leave out personal details.</p>
+      <p id="chat-empty">Loading the chat</p>
+      <ol id="messages"></ol>
     </section>
   </main>
   <dialog id="login" aria-labelledby="login-title">

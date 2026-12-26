@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addBall, gameState, mark, nextOver, overName, toRow } from '../public/state.js';
+import { addBall, feedOrder, gameState, insertNewest, mark, nextOver, overName, toRow } from '../public/state.js';
 import { createApp } from '../src/app.js';
 import { publicBall } from '../src/matches.js';
 import { buildScorecard } from '../src/scorecard.js';
@@ -59,6 +59,22 @@ test('the over to predict is always the next one to start', () => {
   assert.deepEqual([{ ...last, over: 4 }, { ...last, innings: 2, over: 0 }, { game: 2, innings: 1, over: 0 }].map((o) => overName(o, last)), ['over 5', 'over 1 of the chase', 'over 1 of the next game']);
 });
 
+test('late messages and summaries still go in the right place', () => {
+  const items = { children: [], insertBefore(node, next) { this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, node); } };
+  const add = (name, order) => insertNewest(items, { name, dataset: { order: String(order) } });
+  const names = () => items.children.splice(0).map((n) => n.name);
+  add('9', 9); add('100', 100); add('10', 10);
+  assert.deepEqual(names(), ['100', '10', '9']);
+
+  add('over 1', feedOrder({ game: 1, innings: 1, over: 0 }));
+  add('over 20', feedOrder({ game: 1, innings: 1, over: 19 }));
+  add('chase over 1', feedOrder({ game: 1, innings: 2, over: 0 }));
+  add('first innings summary', feedOrder({ game: 1, innings: 1 })); // AI can take longer than a ball
+  add('game summary', feedOrder({ game: 1, innings: 2 }));
+  add('next game', feedOrder({ game: 2, innings: 1, over: 0 }));
+  assert.deepEqual(names(), ['next game', 'game summary', 'chase over 1', 'first innings summary', 'over 20', 'over 1']);
+});
+
 test('marks read like a scorer\'s book', () => {
   const of = (ball) => mark({ runs: 0, runsBat: 0, ...ball }).text;
   assert.deepEqual([of({}), of({ runs: 4, runsBat: 4 }), of({ wicketKind: 'bowled', runs: 1 }), of({ extraType: 'wide', runs: 1 }), of({ extraType: 'legbye', runs: 2 })], ['•', '4', 'W', 'wd', '2lb']);
@@ -72,8 +88,11 @@ test('the page and its files are served, with a policy against outside scripts',
   const page = await get('/');
   const host = `127.0.0.1:${server.address().port}`;
   assert.equal(page.headers.get('content-security-policy'), `default-src 'self'; connect-src 'self' ws://${host} wss://${host}; frame-ancestors 'none'`);
-  for (const [, path] of `${await page.text()} src="/fonts/archivo.woff2"`.matchAll(/(?:href|src)="(\/[^"]+)"/g)) assert.equal((await get(path)).status, 200, path);
-  for (const path of ['/scorecard.js', '/state.js', '/main.js', '/page.js', '/account.js', '/play.js']) {
+  const html = await page.text();
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, [...new Set(ids)], 'an id used twice');
+  for (const [, path] of `${html} src="/fonts/archivo.woff2"`.matchAll(/(?:href|src)="(\/[^"]+)"/g)) assert.equal((await get(path)).status, 200, path);
+  for (const path of ['/scorecard.js', '/state.js', '/main.js', '/page.js', '/account.js', '/play.js', '/talk.js']) {
     const script = await get(path);
     assert.match(script.headers.get('content-type'), /javascript/);
     // Older iPhones don't have these, and one missing method breaks the whole page.
