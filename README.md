@@ -64,6 +64,6 @@ Without `since`, only new balls are sent.
 ## AI commentary
 
 Every ball has a `commentary` line, built from its own facts. With `GEMINI_API_KEY` set in `.env`,
-wickets, fours and sixes get an AI line a moment later, sent live as
-`{ "type": "commentary", "seq": 126, "text": "..." }`. The AI writes placeholders instead of numbers,
-the server fills them in, and any line that fails the checks is dropped.
+AI adds a few words of colour to each line after the over, sent live as
+`{ "type": "commentary", "seq": 126, "text": "..." }`. Its words must all be on a list with no numbers,
+names or results, so it can't state a false fact.

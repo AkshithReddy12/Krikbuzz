@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { ballFacts, checkLine, createCommentator, readyMadeLine } from '../src/commentary.js';
+import { checkColour, createCommentator, kindOf, readyMadeLine } from '../src/commentary.js';
 import { pool, query } from '../src/db.js';
 import { createGemini } from '../src/gemini.js';
 import { ballsSince, publicBall } from '../src/matches.js';
@@ -31,8 +31,6 @@ after(async () => {
 const ball = (change) => ({ seq: 1, match_id: RUN, game: 1, innings: 1, batting_team: 'Krikbuzz XI', batter: 'Arjun Rao',
   non_striker: 'Vikram Shah', bowler: 'Ash Reddy', runs_bat: 0, extras: 0, extra_type: null, is_legal: true,
   wicket_kind: null, dismissed: null, ...change });
-const SIX = ball({ runs_bat: 6 });
-const OUT = ball({ wicket_kind: 'caught', dismissed: 'Arjun Rao' });
 
 test('a ready-made line says what happened', () => {
   const line = (change) => readyMadeLine(ball(change));
@@ -44,23 +42,21 @@ test('a ready-made line says what happened', () => {
   for (let seq = 0; seq < 3; seq++) assert.doesNotMatch(line({ seq }), /[1-9]|undefined/);
 });
 
-test('facts are the score right after the ball', () => {
-  const later = ball({ seq: 3, runs_bat: 4 });
-  assert.deepEqual(ballFacts(SIX, [SIX, later]), { score: '6/0', overs: '0.1', batterRuns: 6, batterBalls: 1, bowlerWickets: 0 });
-  const chase = ball({ seq: 4, innings: 2, runs_bat: 4, batter: 'Leo Grant' });
-  assert.equal(ballFacts(chase, [SIX, later, chase]).runsNeeded, 7);
-});
-
-test('numbers come from us, and made-up details are dropped', () => {
-  const facts = { score: '45/2', batterRuns: 31 };
-  const check = (text, b = SIX) => checkLine(text, b, facts);
-  assert.equal(check(' Rao launches it for six!\nHe moves to {batterRuns}, and Krikbuzz XI are {score}. '),
-    'Rao launches it for six! He moves to 31, and Krikbuzz XI are 45/2.');
-  assert.equal(check('Caught! Reddy gets Rao for {batterRuns}.', OUT), 'Caught! Reddy gets Rao for 31.');
-  for (const text of ['Rao moves to 31.', 'Rao moves to ３１.', 'Rao brings up his fifty!', 'His third six today.', 'He hits sixes for fun.',
-    'What a hit for four!', 'Rao needs {required} more.', 'Rao is on {batterRuns.', 'Kohli would be proud, and so would Dhoni.', 'Rao outdoes Kohli!',
-    'Grant can only watch.', 'Rao is bowled!', '<b>Rao!</b>', `Rao ${'really '.repeat(40)}hits it.`]) assert.equal(check(text), null, text);
-  for (const text of ['Bowled! Rao has to go.', 'Rao goes for six, and is caught.']) assert.equal(check(text, OUT), null, text);
+test('the AI can only add colour that fits the ball', () => {
+  const balls = { six: ball({ runs_bat: 6 }), four: ball({ runs_bat: 4 }), dot: ball({}), runs: ball({ runs_bat: 2 }),
+    extra: ball({ extras: 1, extra_type: 'wide' }), wicket: ball({ wicket_kind: 'caught', dismissed: 'Arjun Rao' }) };
+  const good = { six: 'what a mighty shot, pure power', four: 'Glorious timing, it races to the fence!', dot: 'Tight bowling, the pressure builds.',
+    runs: 'Smart running and soft hands.', extra: 'A loose, untidy gift.', wicket: 'A huge breakthrough, what drama!' };
+  for (const kind in balls) assert.ok(checkColour(good[kind], balls[kind]), kind);
+  assert.equal(checkColour(good.six, balls.six), 'What a mighty shot, pure power.');
+  // From the review of an earlier version, which let these through.
+  const lies = ['Kohli applauds from the balcony.', '(Kohli style)', 'like KOHLI there', 'kohli', 'now they need just six to win', 'sixth',
+    'tenth', 'trio', 'a run a ball', 'Reddy now has {batterRuns} wickets.', 'run-out', 'castled', 'it is over', 'it is given', 'Rao is out!', 'Rao survives',
+    'What a fifty', 'pure class, 50 up', 'pure class ５０', 'What a shót', '<b>what a moment</b>', 'the first', 'so so '.repeat(20), 'wow', ''];
+  for (const lie of lies) for (const kind in balls) assert.equal(checkColour(lie, balls[kind]), null, `${kind}: ${lie}`);
+  // Words for one result can't describe another.
+  assert.deepEqual([['gone', 'six'], ['mighty shot', 'wicket'], ['the breakthrough', 'dot'], ['the boundary', 'runs'], ['it sails', 'four'], ['so tight', 'extra']]
+    .filter(([words, kind]) => checkColour(`what drama ${words}`, balls[kind])), []);
 });
 
 test('Gemini gives text, or null when it fails, and then rests', async (t) => {
@@ -89,31 +85,37 @@ test('Gemini gives text, or null when it fails, and then rests', async (t) => {
   assert.equal(seen.length, 0);
 });
 
-test('only big moments that fans are watching go to the AI, within its limits', async (t) => {
+test('AI is asked once per over while fans watch, within its limits', async (t) => {
   if (!dbUp) return t.skip('Postgres is not running');
   const clear = () => query(`DELETE FROM rate_limits WHERE key LIKE 'ai-commentary-%'`);
   await clear();
   t.after(clear);
-  const big = balls.filter((b) => b.wicket_kind || b.runs_bat >= 4);
-  assert.ok(big.length >= 6 && big.length < 30);
+  const overs = [...Map.groupBy(balls, (b) => b.over_no).values()];
   const sent = [], asked = [];
-  let text = 'What a moment, {score}!', watched = true;
+  let reply = '', watched = true;
   const make = (limits) => createCommentator({ ...limits, isWatched: () => watched, onLine: (id, m) => sent.push([id, m]),
-    ask: async ({ prompt }) => { asked.push(prompt); if (text instanceof Error) throw text; return text; } });
+    ask: async ({ prompt }) => { asked.push(prompt); if (reply instanceof Error) throw reply; return reply; } });
   const comment = make({ perMinute: 99, perDay: 99 });
-  for (const b of balls.filter((x) => x.seq < big[3].seq)) await comment(b);
-  assert.deepEqual(sent.map(([id, m]) => [id, m.type, m.seq]), big.slice(0, 3).map((b) => [RUN, 'commentary', b.seq]));
-  const stored = (await ballsSince(RUN, 0)).map(publicBall);
-  assert.deepEqual(stored.filter((b) => b.commentary.startsWith('What a moment')).map((b) => [b.seq, b.commentary]), sent.map(([, m]) => [m.seq, m.text]));
-  assert.equal(sent[0][1].text, `What a moment, ${ballFacts(big[0], balls).score}!`);
+  reply = '1: What a moment!\n2: Rao makes 99\n99: What a moment!\n 3) pure drama \nHope that helps';
+  for (const b of overs.slice(0, 2).flat()) await comment(b); // the second over's first ball asks about the first
+  assert.equal(asked.length, 1);
+  overs[0].forEach((b, i) => assert.ok(asked[0].includes(`\n${i + 1}: ${kindOf(b)}. ${readyMadeLine(b)}`)));
+  assert.ok(!asked[0].includes(`\n${overs[0].length + 1}: `));
+  const [one, , three] = overs[0];
+  assert.deepEqual(sent, [[one, 'What a moment!'], [three, 'Pure drama.']].map(([b, colour]) =>
+    [RUN, { type: 'commentary', seq: b.seq, text: `${readyMadeLine(b)} ${colour}` }]));
+  const stored = (await ballsSince(RUN, 0)).map(publicBall).filter((b, i) => b.commentary !== readyMadeLine(balls[i]));
+  assert.deepEqual(stored.map((b) => [b.seq, b.commentary]), sent.map(([, m]) => [m.seq, m.text]));
 
-  await Promise.all([comment(big[3]), comment(big[4])]); // one at a time, so none is late
-  assert.equal(asked.length, 4);
-  for (text of ['He has 99!', null, new Error('broken')]) await comment(big[5]);
+  await comment(overs[1][0]); // asked again, but fans keep the line they saw
+  assert.deepEqual([asked.length, sent.length], [2, 2]);
+  await Promise.all([comment(overs[2][0]), comment(overs[3][0])]); // one at a time
+  for (reply of [null, new Error('broken')]) await comment(overs[4][0]);
   watched = false;
-  await comment(big[5]);
-  assert.deepEqual([asked.length, sent.length], [7, 4]);
+  await comment(overs[4][0]);
+  assert.equal(asked.length, 5);
   watched = true;
-  for (const limits of [{ perMinute: 7, perDay: 99 }, { perMinute: 99, perDay: 7 }]) await make(limits)(big[5]);
-  assert.equal(asked.length, 7);
+  for (const limits of [{ perMinute: 5, perDay: 99 }, { perMinute: 99, perDay: 5 }]) await make(limits)(overs[4][0]);
+  await comment(overs[0][0]); // nothing was bowled before the first ball
+  assert.equal(asked.length, 5);
 });

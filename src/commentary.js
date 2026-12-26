@@ -1,12 +1,10 @@
 // Commentary. Every ball has a ready-made line at once, built from its own facts.
-// For wickets, fours and sixes, AI may replace that line a moment later.
+// After each over, AI adds a few words of colour to each ball's line.
 //
-// The AI never writes a number. It writes {score} or {batterRuns}, and we fill in
-// the real value. A line with a number, or a name that isn't in this ball, is dropped.
+// The AI can't state a fact, true or false: our code writes every name, number and
+// result, and the AI's words must all be on a list that has none of those.
 import { query } from './db.js';
 import { take } from './rate-limit.js';
-import { buildScorecard } from './scorecard.js';
-import { TEAMS } from './simulator/engine.js';
 
 const EXTRAS = { wide: 'Wide', noball: 'No-ball', bye: 'Byes', legbye: 'Leg byes' };
 const runs = (n) => (n === 1 ? '1 run' : `${n} runs`);
@@ -22,70 +20,73 @@ export function readyMadeLine(b) {
   return pick(`${b.batter} takes ${runs(total)} off ${b.bowler}.`, `${runs(total)} to ${b.batter}.`);
 }
 
-const isBigMoment = (b) => Boolean(b.wicket_kind) || b.runs_bat === 4 || b.runs_bat === 6;
+// Words the AI may use for any ball, and for each kind of ball. When adding one,
+// check that no mix of words can state a number, a name, a record or another result.
+const ANY = `a an and the this that what how is it so such just pure real here oh wow yes goodness watch look
+  love loves crowd fans noise energy drama tension theatre cricket moment brilliant superb wonderful exciting entertaining`;
+const BATTING = `shot stroke timing power class clean crisp sweet sweetly timed struck glorious stunning bold fearless
+  confident elegant authority cheers roar boundary with from bat off`;
+const COLOUR = {
+  six: `${BATTING} huge massive mighty monster enormous sails soars flies launched`,
+  four: `${BATTING} races speeds rope fence to`,
+  wicket: 'breakthrough huge key crucial vital big celebrations celebrate fielding side delight delighted joy gone for',
+  extra: 'untidy loose gift extra bonus wasteful messy careless frustrating costly',
+  dot: 'tight accurate disciplined bowling bowler pressure builds building control quiet nothing precise',
+  runs: 'sensible smart neat tidy placement busy running soft hands touch calm composed good batting with from',
+};
+const wordsOf = (text) => text.toLowerCase().match(/[a-z']+/g) ?? [];
+const ALLOWED = Object.fromEntries(Object.entries(COLOUR).map(([kind, words]) => [kind, new Set(wordsOf(`${ANY} ${words}`))]));
 
-// The values the AI may refer to, as they stood right after this ball.
-export function ballFacts(b, gameBalls) {
-  const { current, runsNeeded } = buildScorecard(gameBalls.filter((other) => other.seq <= b.seq));
-  const batter = current.batters.find((p) => p.name === (b.dismissed ?? b.batter));
-  const bowler = current.bowlers.find((p) => p.name === b.bowler);
-  return {
-    score: `${current.runs}/${current.wickets}`, overs: current.overs,
-    batterRuns: batter.runs, batterBalls: batter.balls, bowlerWickets: bowler.wickets,
-    ...(runsNeeded !== undefined && { runsNeeded }),
-  };
+export const kindOf = (b) => (b.wicket_kind && 'wicket') || (b.extra_type && 'extra')
+  || { 0: 'dot', 4: 'four', 6: 'six' }[b.runs_bat] || 'runs';
+
+// Returns the AI's words, or null if any of them isn't on the list for this ball.
+export function checkColour(text, b) {
+  const colour = text.trim();
+  const words = wordsOf(colour);
+  const ok = /^[a-z' ,.!-]{1,90}$/i.test(colour) && words.length > 1 && words.every((word) => ALLOWED[kindOf(b)].has(word));
+  return ok ? colour[0].toUpperCase() + colour.slice(1).replace(/[^.!]$/, '$&.') : null;
 }
 
-const NUMBERS = /\p{N}|\b(zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|century|ton|first|second|third|fourth|fifth|half|double|single|couple|pair|brace|dozen|triple|thousand|once|twice|thrice|hat-?trick|duck|maiden|maximum|one[- ](run|ball|over|wicket|more))(s|es)?\b/giu;
-const DISMISSALS = /\b(bowled|caught|lbw|leg before|run out|stumped)\b/gi;
+const SYSTEM = `You add colour to cricket commentary. For each numbered ball, write one lively phrase of 3 to 10 words.
+Use only words from the list for that kind of ball or the list for any ball. A phrase with any other word is thrown away.
+Never repeat a phrase. Reply with one line per ball, such as "1: What a glorious shot, pure timing!"`;
 
-// Returns the finished line, or null if it says anything we can't vouch for.
-export function checkLine(text, b, facts) {
-  const line = text.replace(/\s+/g, ' ').trim();
-  const allowed = { 4: ['four'], 6: ['six', 'maximum'] }[b.wicket_kind ? 0 : b.runs_bat] ?? [];
-  const names = [b.batter, b.non_striker, b.bowler, b.dismissed, b.batting_team].join(' ').split(' ');
-  const words = line.replace(/\{\w+\}/g, '');
-  const wrong = line.length > 200 || /[{}<>*_#]/.test(words)
-    || words.match(NUMBERS)?.some((n) => !allowed.includes(n.toLowerCase()))
-    || words.match(DISMISSALS)?.some((kind) => kind.toLowerCase() !== b.wicket_kind)
-    // Any other player, or any capitalised word inside a sentence, is a made-up name.
-    || Object.values(TEAMS).flat().join(' ').split(' ').some((n) => !names.includes(n) && new RegExp(`\\b${n}\\b`).test(words))
-    || words.match(/(?<=[^.!?\s]\s+)[A-Z][a-z]+/g)?.some((n) => !names.includes(n))
-    || line.match(/\{\w+\}/g)?.some((slot) => !Object.hasOwn(facts, slot.slice(1, -1)));
-  return wrong ? null : line.replace(/\{(\w+)\}/g, (_, key) => facts[key]);
+function describe(balls) {
+  const kinds = [...new Set(balls.map(kindOf))];
+  return [`Any ball: ${wordsOf(ANY).join(' ')}`, ...kinds.map((kind) => `${kind}: ${wordsOf(COLOUR[kind]).join(' ')}`),
+    'The balls:', ...balls.map((b, i) => `${i + 1}: ${kindOf(b)}. ${readyMadeLine(b)}`)].join('\n');
 }
 
-const SYSTEM = `You are a lively cricket commentator. Write one sentence of at most 25 words about the ball described.
-Never write a number, as digits or as a word. To mention one, write its placeholder, such as {score}, exactly as listed.
-Only name the players given. Don't mention fielders, where the ball went, records, or anything else you weren't told.
-Reply with the sentence only.`;
-
-const describe = (b, facts) => `${b.wicket_kind ? `WICKET: ${b.dismissed} is out, ${b.wicket_kind}` : `${b.batter} hits a ${b.runs_bat === 6 ? 'SIX' : 'FOUR'}`}
-Batter: ${b.batter} (${b.batting_team}). Bowler: ${b.bowler}.
-Placeholders after this ball: ${Object.entries(facts).map(([key, value]) => `{${key}} is ${value}`).join(', ')}.
-batterRuns and batterBalls are ${b.dismissed ?? b.batter}'s.`;
-
-// Gemini's free tier allows about 15 requests a minute and 500 a day, so
-// commentary keeps to part of that and leaves the rest for "Ask the match".
+// One request covers an over. Gemini's free tier is reported to allow about 500
+// requests a day, so commentary uses half and leaves the rest for "Ask the match".
 export function createCommentator({ ask, onLine, isWatched = () => true, perMinute = 8, perDay = 250 }) {
   let busy = false;
-  // Never awaited by the match, and never throws.
+  // Called for every ball. Never awaited by the match, and never throws.
   return async function comment(b) {
-    if (busy || !isBigMoment(b) || !isWatched(b.match_id)) return;
+    if (busy || b.ball_in_over !== 1 || !isWatched(b.match_id)) return;
     busy = true;
     try {
+      // The over before this ball, even if the innings ended partway through it.
+      const { rows } = await query(
+        `SELECT b.* FROM balls b JOIN balls last ON last.match_id = $1 AND last.seq = $2::int - 1
+         WHERE b.match_id = $1 AND (b.game, b.innings, b.over_no) = (last.game, last.innings, last.over_no) ORDER BY b.seq`,
+        [b.match_id, b.seq],
+      );
+      if (!rows.length) return;
       if ((await take([['ai-commentary-minute', perMinute]], 60)).retryAfter) return;
       if ((await take([['ai-commentary-day', perDay]], 86_400)).retryAfter) return;
-      const { rows } = await query('SELECT * FROM balls WHERE match_id = $1 AND game = $2 AND seq <= $3', [b.match_id, b.game, b.seq]);
-      const facts = ballFacts(b, rows);
-      const reply = await ask({ system: SYSTEM, prompt: describe(b, facts) });
-      const text = reply && checkLine(reply, b, facts);
-      if (!text) return;
-      await query(
-        `INSERT INTO commentary (match_id, seq, text, source) VALUES ($1, $2, $3, 'llm') ON CONFLICT DO NOTHING`,
-        [b.match_id, b.seq, text],
-      );
-      onLine(b.match_id, { type: 'commentary', seq: b.seq, text });
+      const reply = await ask({ system: SYSTEM, prompt: describe(rows) });
+      for (const [, number, words] of (reply ?? '').matchAll(/^\s*(\d+)[:.)]\s*(.+)$/gm)) {
+        const ball = rows[number - 1];
+        const colour = ball && checkColour(words, ball);
+        if (!colour) continue;
+        const { rows: [stored] } = await query(
+          `INSERT INTO commentary (match_id, seq, text, source) VALUES ($1, $2, $3, 'llm') ON CONFLICT DO NOTHING RETURNING seq, text`,
+          [ball.match_id, ball.seq, `${readyMadeLine(ball)} ${colour}`],
+        );
+        if (stored) onLine(ball.match_id, { type: 'commentary', ...stored });
+      }
     } catch (err) {
       console.error('commentary failed:', err.message);
     } finally {
