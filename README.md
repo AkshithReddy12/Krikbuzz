@@ -39,6 +39,7 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 | `GET /api/matches` | `{ matches }`, live first, each with its current score |
 | `GET /api/matches/:id` | `{ match, scorecard }` for the current game |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every ball after `seq` in order. Without `since`, the current game |
+| `GET /api/matches/:id/summaries` | `{ summaries }`, a headline and 3 highlights for each finished innings of this game and the last, newest first. Also sent live as `{ "type": "summary" }` |
 | `POST /api/auth/signup` with `{ email, password, name }` | `{ token, user }` |
 | `POST /api/auth/login` with `{ email, password }` | `{ token, user }`, or `429` after too many failed tries |
 | `GET /api/auth/me` | `{ user }` |
@@ -68,6 +69,8 @@ Every ball has a `commentary` line, built from its own facts. With `GEMINI_API_K
 AI adds a few words of colour to each line after the over, sent live as
 `{ "type": "commentary", "seq": 126, "text": "..." }`. Its words must all be on a list with no numbers,
 names or results, so it can't state a false fact.
+
+When an innings ends, our code writes its highlights from the balls, and AI picks the best 3.
 
 "Ask the match" answers are written by our code from the stored balls. AI only picks
 which topic a freely worded question is about. Unclear questions are refused.
