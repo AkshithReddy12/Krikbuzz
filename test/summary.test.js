@@ -115,16 +115,17 @@ test('finished innings are summed up, with AI or without', async (t) => {
   assert.deepEqual(await res.json(), { summaries: [chase, first] });
 });
 
-test('the last ball of each innings starts a summary, and every ball a wake-up and a comment', async (t) => {
+test('the last ball of each innings starts a summary, the last of a game a clear-out, and every ball a wake-up and a comment', async (t) => {
   if (!dbUp) return t.skip('Postgres is not running');
   const id = `${RUN}-live`;
   await query(`INSERT INTO matches (id, title, team_a, team_b, overs_per_innings) VALUES ($1, 't', 'Krikbuzz XI', 'Simulator XI', 1)`, [id]);
-  const woken = [], commented = [], ended = [];
-  const simulator = createSimulator({ matchId: id, rng: seededRandom(5), onBall: afterBall({ wake: (m) => woken.push(m), comment: (b) => commented.push(b.seq), summarize: (b) => ended.push(b) }) });
+  const woken = [], commented = [], ended = [], tidied = [];
+  const simulator = createSimulator({ matchId: id, rng: seededRandom(5), onBall: afterBall({ wake: (m) => woken.push(m), comment: (b) => commented.push(b.seq), summarize: (b) => ended.push(b), tidy: (m) => tidied.push(m) }) });
   t.after(() => simulator.stop());
   const bowled = [];
   while (bowled.at(-1)?.game !== 2) bowled.push(await simulator.tick());
   const lastOf = (innings) => bowled.findLast((b) => b.game === 1 && b.innings === innings).seq;
   assert.deepEqual(ended.map((b) => [b.game, b.innings, b.seq]), [[1, 1, lastOf(1)], [1, 2, lastOf(2)]]);
+  assert.deepEqual(tidied, [id]);
   assert.deepEqual([woken, commented], [bowled.map(() => id), bowled.map((b) => b.seq)]);
 });
