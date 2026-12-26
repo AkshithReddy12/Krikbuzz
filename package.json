@@ -17,6 +17,7 @@
     "db:up": "docker compose up -d --wait"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.0",
     "@node-rs/argon2": "^2.2.2",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.3",

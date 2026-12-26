@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Krikbuzz Live</title>
+  <meta name="description" content="Live cricket score, commentary and scorecard.">
+  <meta name="theme-color" content="#143D2E">
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Krikbuzz Live</h1>
+    <p id="connection" role="status">Connecting</p>
+  </header>
+  <main aria-busy="true">
+    <section class="board" aria-label="Score">
+      <p class="sr" id="score-text">Loading the score</p>
+      <p id="team">&nbsp;</p>
+      <div class="plates" aria-hidden="true">
+        <div><span id="runs" class="big"></span>Runs</div>
+        <div><span id="wickets" class="big"></span>Wickets</div>
+        <div><span id="overs"></span>Overs</div>
+      </div>
+      <p id="state">&nbsp;</p>
+      <ol id="this-over" aria-label="This over"></ol>
+    </section>
+    <div id="problem" role="alert" hidden><p></p><button type="button">Try again</button></div>
+    <section id="feed" aria-label="Commentary"><p class="empty">Loading the match</p></section>
+  </main>
+  <p id="announce" class="sr" aria-live="polite"></p>
+  <noscript>Krikbuzz Live needs JavaScript to show the live score.</noscript>
+</body>
+</html>

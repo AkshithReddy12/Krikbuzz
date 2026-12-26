@@ -1,0 +1,47 @@
+/* A tin scoreboard on a mown outfield. The number plates are the one loud thing;
+   overs alternate like mowing stripes, so the shade shows where each over ends. */
+@font-face { font-family: Archivo; src: url(/fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+:root { --turf: #e3edda; --stripe: #d3e2c7; --board: #143d2e; --plate: #fbfcf7; --ink: #14241c; --quiet: #41574a; --ball: #a81e2b; --rope: #f2c230; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--turf); color: var(--ink); font: 1rem/1.5 Archivo, "Arial Narrow", Arial, sans-serif; font-variant-numeric: tabular-nums; }
+ol { list-style: none; padding: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--ball); outline-offset: 2px; }
+.board :focus-visible, header :focus-visible { outline-color: var(--rope); }
+
+header { display: flex; justify-content: space-between; align-items: baseline; padding: .75rem 1rem; background: var(--board); color: var(--plate); }
+h1 { font-size: 1.125rem; font-weight: 800; font-stretch: 110%; }
+#connection::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .4em; border-radius: 50%; border: 2px solid var(--rope); }
+#connection.live::before { background: var(--rope); }
+
+.board { padding: .5rem 1rem 1.25rem; background: var(--board); color: var(--plate); }
+#team { font-size: 1.375rem; font-weight: 700; }
+.plates { display: flex; gap: 1.25rem; align-items: end; margin: .5rem 0 .75rem; }
+.plates div { display: grid; gap: .35rem; }
+.plates span { display: flex; gap: 3px; min-height: 3rem; align-items: end; }
+.plates b { min-width: .72em; padding: 0 .08em; background: linear-gradient(var(--plate) 49%, #c9d2c4 49% 51%, var(--plate) 51%); color: var(--ink); border-radius: 3px; font-size: 2rem; font-weight: 750; font-stretch: 75%; line-height: 1.2; text-align: center; transform-origin: top; }
+.plates .big b { font-size: clamp(3.25rem, 17vw, 5.5rem); line-height: 1.1; }
+.plates b.point { min-width: 0; background: none; color: var(--plate); }
+.plates b.new { animation: drop .35s cubic-bezier(.3, 1.5, .6, 1); }
+@keyframes drop { from { transform: perspective(12em) rotateX(-88deg); } }
+#state { margin-bottom: 1rem; font-size: 1.125rem; font-weight: 600; }
+#this-over { display: flex; flex-wrap: wrap; gap: .375rem; min-height: 2rem; }
+
+.mark { display: inline-grid; place-items: center; min-width: 2rem; height: 2rem; padding: 0 .35rem; border-radius: 1rem; background: var(--plate); color: var(--ink); font-weight: 700; font-stretch: 85%; }
+.mark.four, .mark.six { background: var(--rope); border-radius: 3px; }
+.mark.six { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--rope); }
+.mark.wicket { background: var(--ball); color: var(--plate); }
+
+.empty, #problem { padding: 2rem 1rem; }
+#problem button { margin-top: .75rem; min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 3px; background: var(--board); color: var(--plate); font: inherit; font-weight: 650; cursor: pointer; }
+
+.over { padding: .75rem 1rem; }
+.over.odd { background: var(--stripe); }
+.over h2 { display: flex; justify-content: space-between; gap: 1rem; font-size: 1rem; font-weight: 700; }
+.over h2 span:last-child { font-weight: 500; color: var(--quiet); }
+.over li { display: grid; grid-template-columns: 2.4rem 2.75rem 1fr; gap: .5rem; align-items: center; padding: .4rem 0; }
+.over li > span:first-child { color: var(--quiet); }
+.over .mark { justify-self: center; }
+
+@media (min-width: 48rem) { body { width: 48rem; margin: 0 auto; } html { background: var(--stripe); } }
+@media (prefers-reduced-motion: reduce) { .plates b.new { animation: none; } }

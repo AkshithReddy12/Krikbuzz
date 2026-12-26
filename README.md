@@ -10,7 +10,7 @@ Requires Node 22 or newer.
 
 ```sh
 npm install
-npm start      # http://localhost:3000/api/health
+npm start      # http://localhost:3000
 npm test       # runs the test suite with node:test
 ```
 
