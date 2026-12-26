@@ -69,4 +69,5 @@ AI adds a few words of colour to each line after the over, sent live as
 `{ "type": "commentary", "seq": 126, "text": "..." }`. Its words must all be on a list with no numbers,
 names or results, so it can't state a false fact.
 
-"Ask the match" answers are written by our code from the stored balls. Unclear questions are refused.
+"Ask the match" answers are written by our code from the stored balls. AI only picks
+which topic a freely worded question is about. Unclear questions are refused.

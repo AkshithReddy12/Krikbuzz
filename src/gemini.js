@@ -4,7 +4,7 @@ import { config } from './config.js';
 
 export function createGemini({
   apiKey = config.geminiApiKey, model = config.geminiModel, url = config.geminiUrl,
-  timeoutMs = 6000, pauseMs = 60_000,
+  timeoutMs = 10_000, pauseMs = 60_000, // real replies have taken over 6 seconds
 } = {}) {
   let pausedUntil = 0;
   return async function ask({ system, prompt }) {
