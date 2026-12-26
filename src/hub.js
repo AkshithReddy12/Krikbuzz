@@ -1,7 +1,7 @@
 // WebSocket hub: sends every ball of a match to every connected fan.
 // Balls always come from the database. wake() only says "look now", so a missed
 // wake-up delays a ball by up to pollMs but never loses it. The poll also picks
-// up balls bowled by another instance.
+// up balls bowled by another copy of the server when Redis (see bus.js) is off or down.
 import { WebSocketServer } from 'ws';
 import { ballsSince, getMatch, isSeq, publicBall } from './matches.js';
 
@@ -114,6 +114,7 @@ export function createHub({
     attach: (server) => server.on('upgrade', onUpgrade),
     wake,
     isWatched: (matchId) => channels.has(matchId),
+    watched: () => [...channels.keys()],
     // Sends any other message, such as chat, to every fan of a match.
     broadcast(matchId, message) {
       const data = JSON.stringify(message);

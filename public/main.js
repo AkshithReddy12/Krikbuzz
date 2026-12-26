@@ -5,7 +5,7 @@ import { addBall, count, feedOrder, gameState, insertNewest, mark, toRow } from 
 import * as talk from './talk.js';
 
 const balls = []; // the current game
-let match, socket, lastHeard, retryMs, drawing;
+let match, socket, lastHeard, retryMs, drawing, refreshing;
 
 function setPlates(id, value) {
   const old = $(id).textContent.padStart(value.length);
@@ -108,6 +108,8 @@ function connect() {
     lastHeard = Date.now();
     const message = JSON.parse(data);
     if (message.type === 'ball') onBall(message);
+    // The server may have missed messages. Fans ask at different moments, not all at once.
+    if (message.type === 'refresh') refreshing ??= setTimeout(() => { refreshing = undefined; refresh(); }, Math.random() * 3000);
     if (message.type === 'leaderboard') play.onLeaderboard(message.leaderboard);
     if (message.type === 'chat') talk.onChat(message.message);
     if (message.type === 'summary') { drawSummary(message.summary); $('announce').textContent = message.summary.headline; }
