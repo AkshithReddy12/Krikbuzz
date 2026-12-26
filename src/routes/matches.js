@@ -6,6 +6,7 @@ import { BUCKETS, leaderboard, myPredictions, predict } from '../predictions.js'
 import { take, tooMany } from '../rate-limit.js';
 import { TEAMS } from '../simulator/engine.js';
 import { createSimulator } from '../simulator/runner.js';
+import { summaries } from '../summary.js';
 
 export const matchesRouter = Router();
 
@@ -31,6 +32,10 @@ matchesRouter.get('/:id/balls', async (req, res) => {
   }
   const rows = since === undefined ? await gameBalls(req.match) : await ballsSince(req.match.id, since);
   res.json({ balls: rows.map(publicBall) });
+});
+
+matchesRouter.get('/:id/summaries', async (req, res) => {
+  res.json({ summaries: await summaries(req.match) });
 });
 
 // Bowls extra balls now. On the demo match this can collide with the running

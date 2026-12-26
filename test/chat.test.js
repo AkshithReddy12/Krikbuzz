@@ -173,11 +173,11 @@ chatTest('without AI or over its limits, a stricter list decides', async () => {
   assert.equal(asked, 8);
   // From the review: all of these were posted once the AI limit was used up.
   const noAi = using(null);
-  for (const text of ['you are an idiot', 'go die', 'I will kill you', 'you bastard', 'piece of shit', 'I will find you and hurt you', 'I know where you live', "you're so stupid", 'Hope Rao dies', 'break his legs', 'you all are trash',
+  for (const text of ['you are an idiot', 'go die', 'I will kill you', 'you bastard', 'piece of shit', 'I will find you and hurt you', 'I know where you live', "you're so stupid", 'Hope Rao dies', 'burn in hell', 'go back to your country', 'go back to where you came from', 'you people should be deported', 'get cancer', 'send nudes', 'Rao should be shot', 'break his legs', 'you all are trash',
     'call 98765 43210', 'cash at www.bet.com', 'kutte', 'sh1t', 'I-D-I-O-T']) assert.equal(await noAi(id, text), false, text);
   for (const text of ['Terrible bowling from Reddy today', 'Smashed him out of the park!', 'killer over', 'He will break the record', 'Dickwella and Cockburn', 'We will beat you tomorrow', 'classic shot, passed 100',
-    'Rao needs to find his form', 'that shot was a bit chancy', '176/5 in 20.0 overs', 'the crowd goes wild!!', 'diehard fan']) assert.equal(await noAi(id, text), true, text);
-  assert.equal(await using('block', { perFan: 37 })(id, 'you lot'), false, 'a refusal by the minute limit gives the place back');
+    'Rao needs to find his form', 'that shot was a bit chancy', '176/5 in 20.0 overs', 'the crowd goes wild!!', 'diehard fan', '6 4 6 4 1 1 2 6 4 4 what an innings', 'a shot to die for', 'their bowling was rubbish', 'go back to the pavilion']) assert.equal(await noAi(id, text), true, text);
+  assert.equal(await using('block', { perFan: 48 })(id, 'you lot'), false, 'a refusal by the minute limit gives the place back');
 });
 
 test('the word filter sees through common tricks, and leaves ordinary words alone', () => {

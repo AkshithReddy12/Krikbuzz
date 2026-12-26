@@ -35,18 +35,22 @@ const COLOUR = {
   runs: 'sensible smart neat tidy placement busy running soft hands touch calm composed good batting with from',
 };
 const wordsOf = (text) => text.toLowerCase().match(/[a-z']+/g) ?? [];
+// Only opinion, so it can't be wrong about who played well.
+export const SUMMARY_WORDS = new Set(wordsOf(`${ANY} innings contest spectacle entertainment action skill gripping absorbing lively of with full`));
 const ALLOWED = Object.fromEntries(Object.entries(COLOUR).map(([kind, words]) => [kind, new Set(wordsOf(`${ANY} ${words}`))]));
 
 export const kindOf = (b) => (b.wicket_kind && 'wicket') || (b.extra_type && 'extra')
   || { 0: 'dot', 4: 'four', 6: 'six' }[b.runs_bat] || 'runs';
 
-// Returns the AI's words, or null if any of them isn't on the list for this ball.
-export function checkColour(text, b) {
+// Returns the AI's words, or null if any of them isn't on the list.
+export function checkWords(text, allowed) {
   const colour = text.trim();
   const words = wordsOf(colour);
-  const ok = /^[a-z' ,.!-]{1,90}$/i.test(colour) && words.length > 1 && words.every((word) => ALLOWED[kindOf(b)].has(word));
+  const ok = /^[a-z' ,.!-]{1,90}$/i.test(colour) && words.length > 1 && words.every((word) => allowed.has(word));
   return ok ? colour[0].toUpperCase() + colour.slice(1).replace(/[^.!]$/, '$&.') : null;
 }
+
+export const checkColour = (text, b) => checkWords(text, ALLOWED[kindOf(b)]);
 
 const SYSTEM = `You add colour to cricket commentary. For each numbered ball, write one lively phrase of 3 to 10 words.
 Use only words from the list for that kind of ball or the list for any ball. A phrase with any other word is thrown away.
@@ -60,7 +64,7 @@ function describe(balls) {
 
 // One request covers an over. Gemini's free tier is reported to allow about 500
 // requests a day, shared with chat and "Ask the match". An over takes about 15 seconds.
-export function createCommentator({ ask, onLine, isWatched = () => true, perMinute = 4, perDay = 170 }) {
+export function createCommentator({ ask, onLine, isWatched = () => true, perMinute = 4, perDay = 130 }) {
   let busy = false;
   // Called for every ball. Never awaited by the match, and never throws.
   return async function comment(b) {

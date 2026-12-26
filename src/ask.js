@@ -112,7 +112,7 @@ const TOPICS = {
 
 const isDone = (innings, match) => innings.wickets >= 10 || innings.legalBalls >= match.overs_per_innings * 6;
 
-function result(card, match) {
+export function result(card, match) {
   const [first, second] = card.innings;
   const over = second && (!card.runsNeeded || isDone(second, match));
   if (!over) return `There is no result yet. ${TOPICS.score.answer({ innings: card.innings })}`;

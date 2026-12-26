@@ -1,11 +1,12 @@
 import { createApp } from './app.js';
-import { createCommentator } from './commentary.js';
+import { createCommentator, SUMMARY_WORDS } from './commentary.js';
 import { config } from './config.js';
 import { createGemini } from './gemini.js';
 import { createHub } from './hub.js';
 import { leaderboard } from './predictions.js';
 import { clearExpiredLimits } from './rate-limit.js';
 import { createSimulator } from './simulator/runner.js';
+import { createSummarizer } from './summary.js';
 
 const ai = createGemini();
 const app = createApp({ ai });
@@ -24,9 +25,11 @@ app.locals.onScored = sendLeaderboard;
 app.locals.broadcast = hub.broadcast;
 
 const comment = createCommentator({ ask: ai, onLine: hub.broadcast, isWatched: hub.isWatched });
-app.locals.onBall = (ball) => {
+const summarize = createSummarizer({ ask: ai, onSummary: hub.broadcast, isWatched: hub.isWatched, words: SUMMARY_WORDS });
+app.locals.onBall = (ball, status) => {
   hub.wake(ball.match_id);
   comment(ball); // not awaited: the match never waits for AI
+  if (status === 'innings' || status === 'match') summarize(ball);
 };
 
 setInterval(() => {
