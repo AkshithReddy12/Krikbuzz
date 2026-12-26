@@ -61,7 +61,7 @@ h1 { font-size: 1.125rem; font-weight: 800; font-stretch: 110%; }
 .summary p, #chat-hint, #messages time { color: var(--quiet); }
 
 .line { display: grid; grid-template-columns: 1fr auto; gap: .35rem .5rem; }
-.line label, .line p { grid-column: 1 / -1; font-weight: 650; }
+.line label, .line p { grid-column: 1 / -1; font-weight: 650; overflow-wrap: anywhere; }
 .line p b, .line p span { display: block; }
 .line p span { font-weight: 400; }
 .line [aria-disabled=true] { opacity: .6; }
@@ -83,6 +83,7 @@ th small { display: block; font-size: .875rem; }
 .buckets button { min-height: 3.5rem; padding: 0 .25rem; }
 .buckets [aria-disabled=true] { background: var(--stripe); color: var(--quiet); cursor: default; }
 .buckets [aria-pressed=true] { background: var(--rope); color: var(--ink); }
+#play p, #play tbody th { overflow-wrap: anywhere; }
 #messages li { padding: .5rem 0; border-top: 1px solid #b7cba8; overflow-wrap: anywhere; }
 #predict-note { min-height: 1.5rem; font-weight: 650; }
 
