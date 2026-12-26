@@ -7,7 +7,8 @@ import { leaderboard } from './predictions.js';
 import { clearExpiredLimits } from './rate-limit.js';
 import { createSimulator } from './simulator/runner.js';
 
-const app = createApp();
+const ai = createGemini();
+const app = createApp({ ai });
 const server = app.listen(config.port, () => {
   console.log(`Krikbuzz Live listening on http://localhost:${config.port}`);
 });
@@ -22,7 +23,7 @@ const sendLeaderboard = async (matchId) => {
 app.locals.onScored = sendLeaderboard;
 app.locals.broadcast = hub.broadcast;
 
-const comment = createCommentator({ ask: createGemini(), onLine: hub.broadcast, isWatched: hub.isWatched });
+const comment = createCommentator({ ask: ai, onLine: hub.broadcast, isWatched: hub.isWatched });
 app.locals.onBall = (ball) => {
   hub.wake(ball.match_id);
   comment(ball); // not awaited: the match never waits for AI

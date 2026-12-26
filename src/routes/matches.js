@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { askMatch } from '../ask.js';
 import { requireAdmin, requireUser } from '../auth.js';
 import { ballsSince, gameBalls, getMatch, isSeq, listMatches, matchDetail, publicBall } from '../matches.js';
 import { addMessage, cleanText, recentMessages } from '../chat.js';
@@ -107,5 +106,5 @@ matchesRouter.post('/:id/ask', requireUser, async (req, res) => {
   if (!question) return res.status(400).json({ error: 'question must be 1 to 280 characters' });
   const { retryAfter } = await take([[`ask:${req.user.id}`, 10]], 60);
   if (retryAfter) return tooMany(res, 'too_many_questions', retryAfter);
-  res.json({ answer: await askMatch(req.match, question) });
+  res.json({ answer: await req.app.locals.askMatch(req.match, req.user.id, question) });
 });
