@@ -1,16 +1,7 @@
+import * as play from './play.js';
+import { $, el, matchApi, matchId, table } from './page.js';
 import { buildScorecard } from './scorecard.js';
 import { addBall, count, gameState, mark, toRow } from './state.js';
-
-const matchId = new URLSearchParams(location.search).get('match') ?? 'demo';
-const api = `/api/matches/${encodeURIComponent(matchId)}`;
-const $ = (id) => document.getElementById(id);
-// Text is always set as text, never as HTML.
-function el(tag, { text, ...props } = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  if (text !== undefined) node.textContent = text;
-  node.append(...children);
-  return node;
-}
 
 const balls = []; // the current game
 let match, socket, lastHeard, retryMs, drawing;
@@ -42,13 +33,7 @@ function drawBoard() {
   $('this-over').replaceChildren(...balls.filter((b) => b.innings === last.innings && b.over === last.over).map((b) => el('li', {}, markOf(b))));
   document.title = `${now.runs}/${now.wickets} (${now.overs}) ${now.battingTeam} | Krikbuzz Live`;
   drawCard(card);
-}
-
-function table(caption, heads, rows) {
-  const cells = ([name, note, ...figures]) => [el('th', { scope: 'row', text: name }, el('small', { text: note })), ...figures.map((text) => el('td', { text }))];
-  return el('table', {}, el('caption', { className: 'sr', text: caption }),
-    el('thead', {}, el('tr', {}, ...heads.map((text) => el('th', { scope: 'col', text })))),
-    el('tbody', {}, ...rows.map((row) => el('tr', {}, ...cells(row)))));
+  play.onBall(last, card, match.oversPerInnings);
 }
 
 // The innings being played comes first.
@@ -95,11 +80,12 @@ function connect() {
   const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/ws?matchId=${encodeURIComponent(matchId)}&since=${balls.at(-1)?.seq ?? 0}`);
   socket = ws;
   lastHeard = Date.now();
-  ws.onopen = () => { retryMs = 500; setConnection('Live', true); };
+  ws.onopen = () => { retryMs = 500; setConnection('Live', true); play.refresh(); };
   ws.onmessage = ({ data }) => {
     lastHeard = Date.now();
     const message = JSON.parse(data);
     if (message.type === 'ball') onBall(message);
+    if (message.type === 'leaderboard') play.onLeaderboard(message.leaderboard);
     if (message.type === 'commentary' && $(`ball-${message.seq}`)) $(`ball-${message.seq}`).textContent = message.text;
   };
   ws.onclose = () => {
@@ -110,7 +96,7 @@ function connect() {
 }
 
 async function get(path) {
-  const res = await fetch(api + path);
+  const res = await fetch(matchApi + path);
   if (!res.ok) throw Object.assign(new Error(path), { status: res.status });
   return res.json();
 }

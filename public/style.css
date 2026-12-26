@@ -9,8 +9,10 @@ ul, ol { list-style: none; padding: 0; }
 :focus-visible { outline: 3px solid var(--ball); outline-offset: 2px; }
 .board :focus-visible, header :focus-visible { outline-color: var(--rope); }
 
-header { display: flex; justify-content: space-between; align-items: baseline; padding: .75rem 1rem; background: var(--board); color: var(--plate); }
+header { display: flex; gap: .75rem; align-items: center; white-space: nowrap; padding: .75rem 1rem; background: var(--board); color: var(--plate); }
 h1 { font-size: 1.125rem; font-weight: 800; font-stretch: 110%; }
+#connection { margin-left: auto; }
+#account { min-height: 2.75rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
 #connection::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .4em; border-radius: 50%; border: 2px solid var(--rope); }
 #connection.live::before { background: var(--rope); }
 
@@ -26,7 +28,7 @@ h1 { font-size: 1.125rem; font-weight: 800; font-stretch: 110%; }
 @keyframes drop { from { transform: perspective(12em) rotateX(-88deg); } }
 #state { font-size: 1.125rem; font-weight: 600; }
 #players { margin: .75rem 0; }
-#players li, #card h2 { display: flex; justify-content: space-between; gap: 1rem; }
+#players li, #mine li, #card h2 { display: flex; justify-content: space-between; gap: 1rem; }
 #last-game { margin-top: .75rem; }
 #this-over { display: flex; flex-wrap: wrap; gap: .375rem; min-height: 2rem; }
 
@@ -41,7 +43,8 @@ h1 { font-size: 1.125rem; font-weight: 800; font-stretch: 110%; }
 [role=tab]:focus-visible, [role=tabpanel]:focus-visible { outline-offset: -3px; }
 .failed [role=tablist], .failed [role=tabpanel] { display: none; }
 .empty, #problem { padding: 2rem 1rem; }
-#problem button { margin-top: .75rem; min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 3px; background: var(--board); color: var(--plate); font: inherit; font-weight: 650; cursor: pointer; }
+#problem button { margin-top: .75rem; }
+#problem button, #login button, .buckets button { min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 3px; background: var(--board); color: var(--plate); font: inherit; font-weight: 650; cursor: pointer; }
 
 .over { padding: .75rem 1rem; }
 .over.odd { background: var(--stripe); }
@@ -61,6 +64,23 @@ tbody tr { border-top: 1px solid #b7cba8; }
 td:nth-child(2) { font-weight: 750; }
 th small { display: block; font-size: .875rem; }
 
+#play { display: grid; gap: .75rem; padding: 1rem; }
+#play h2, #login h2 { font-size: 1.25rem; }
+.buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.buckets button { min-height: 3.5rem; padding: 0 .25rem; }
+.buckets [aria-disabled=true] { background: var(--stripe); color: var(--quiet); cursor: default; }
+.buckets [aria-pressed=true] { background: var(--rope); color: var(--ink); }
+#predict-note { min-height: 1.5rem; font-weight: 650; }
+
+#login { width: min(24rem, calc(100vw - 2rem)); margin: auto; padding: 1.25rem; border: 0; border-radius: 3px; background: var(--plate); color: var(--ink); }
+#login::backdrop { background: rgb(20 36 28 / .7); }
+#login form, #login label { display: grid; gap: .35rem; }
+#login form { gap: .75rem; }
+#login input { min-height: 2.75rem; padding: 0 .75rem; border: 1px solid var(--quiet); border-radius: 3px; background: #fff; color: inherit; font: inherit; }
+#login .plain { background: none; color: var(--ink); text-decoration: underline; }
+#login-error { color: var(--ball); font-weight: 650; }
+[hidden] { display: none !important; }
+
 @media (max-width: 899px) { [role=tabpanel].closed { display: none; } }
 /* Both panels fit on a wide screen, so there are no tabs. */
 @media (min-width: 900px) {
@@ -68,8 +88,10 @@ th small { display: block; font-size: .875rem; }
   [role=tablist] { display: none; }
   header { padding: .75rem 2rem; }
   .board { padding: 1rem 2rem 2rem; }
-  #card { grid-column: 1; padding: 1.5rem 2rem; background: var(--plate); }
+  #play { grid-column: 1; grid-row: 2; padding: 1.5rem 2rem; }
+  #card { grid-column: 1; grid-row: 3; padding: 1.5rem 2rem; background: var(--plate); }
   #feed { grid-column: 2; grid-row: 1 / 4; }
   .over { padding: 1rem 2rem; }
 }
 @media (prefers-reduced-motion: reduce) { .plates b.new { animation: none; } }
+@media (max-width: 359px) { header { gap: .5rem; font-size: .875rem; } h1 { font-size: 1rem; } }

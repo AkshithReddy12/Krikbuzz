@@ -14,6 +14,7 @@
   <header>
     <h1>Krikbuzz Live</h1>
     <p id="connection" role="status">Connecting</p>
+    <button type="button" id="account">Log in</button>
   </header>
   <main aria-busy="true">
     <section class="board" aria-label="Score">
@@ -33,10 +34,38 @@
     <div role="tablist" aria-label="Match">
       <button type="button" role="tab" id="tab-feed" aria-controls="feed">Commentary</button>
       <button type="button" role="tab" id="tab-card" aria-controls="card">Scorecard</button>
+      <button type="button" role="tab" id="tab-play" aria-controls="play">Predict</button>
     </div>
     <section id="feed" role="tabpanel" aria-labelledby="tab-feed" tabindex="0"><p class="empty">Loading the match</p></section>
     <section id="card" role="tabpanel" aria-labelledby="tab-card" tabindex="0"><p class="empty">Loading the scorecard</p></section>
+    <section id="play" role="tabpanel" aria-labelledby="tab-play" tabindex="0">
+      <h2 id="predict-title">Predictions open with the first ball</h2>
+      <div class="buckets" role="group" aria-labelledby="predict-title">
+        <button type="button" data-bucket="0-5">0 to 5</button>
+        <button type="button" data-bucket="6-10">6 to 10</button>
+        <button type="button" data-bucket="11+">11 or more</button>
+      </div>
+      <p id="predict-note" role="status"></p>
+      <p>Get 10 points for the right range and 3 for the one next to it. Each over closes with its first ball.</p>
+      <h2 id="mine-title" hidden>Your predictions</h2>
+      <ul id="mine"></ul>
+      <h2>Leaderboard</h2>
+      <div id="leaders"></div>
+    </section>
   </main>
+  <dialog id="login" aria-labelledby="login-title">
+    <form>
+      <h2 id="login-title">Log in</h2>
+      <label id="name-field">Name, shown to other fans <input name="name" autocomplete="nickname" maxlength="60" required></label>
+      <label>Email <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+      <label>Password <input name="password" type="password" maxlength="128" required aria-describedby="password-hint"></label>
+      <p id="password-hint">At least 8 characters</p>
+      <p id="login-error" role="alert"></p>
+      <button name="submit">Log in</button>
+      <button type="button" id="login-switch" class="plain">Create an account</button>
+      <button type="button" id="login-cancel" class="plain">Cancel</button>
+    </form>
+  </dialog>
   <p id="announce" class="sr" aria-live="polite"></p>
   <noscript>Krikbuzz Live needs JavaScript to show the live score.</noscript>
 </body>
