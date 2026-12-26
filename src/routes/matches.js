@@ -91,7 +91,7 @@ matchesRouter.get('/:id/chat', async (req, res) => {
 matchesRouter.post('/:id/chat', requireUser, async (req, res) => {
   const text = cleanText(req.body?.text);
   if (!text) return res.status(400).json({ error: 'text must be 1 to 280 characters' });
-  const retryAfter = await take(`chat:${req.user.id}`, 5, 10);
+  const { retryAfter } = await take([[`chat:${req.user.id}`, 5]], 10);
   if (retryAfter) return tooMany(res, 'too_many_messages', retryAfter);
   const message = await addMessage(req.match.id, req.user.id, text);
   req.app.locals.broadcast?.(req.match.id, { type: 'chat', message });

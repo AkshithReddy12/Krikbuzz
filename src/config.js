@@ -5,6 +5,10 @@ import { randomBytes } from 'node:crypto';
 const env = process.env;
 
 if (env.NODE_ENV === 'production' && !env.JWT_SECRET) throw new Error('JWT_SECRET must be set in production');
+// A guess would be unsafe: see trustProxyHops below.
+if (env.NODE_ENV === 'production' && !/^\d+$/.test(env.TRUST_PROXY_HOPS ?? '')) {
+  throw new Error('TRUST_PROXY_HOPS must be set in production (0 when there is no proxy)');
+}
 
 export const config = Object.freeze({
   port: Number(env.PORT) || 3000,
@@ -13,6 +17,9 @@ export const config = Object.freeze({
   databaseUrl: env.DATABASE_URL || 'postgres://krikbuzz:krikbuzz@localhost:5434/krikbuzz',
   dbPoolSize: Number(env.DB_POOL_SIZE) || 10,
   dbTimeoutMs: Number(env.DB_TIMEOUT_MS) || 5000,
+  // Proxies in front of the app. Too high, and clients can fake their address.
+  // Too low, and everyone seems to share the proxy's.
+  trustProxyHops: Number(env.TRUST_PROXY_HOPS) || 0,
   // Without a secret, logins end at every restart, but tokens can't be forged.
   jwtSecret: env.JWT_SECRET || randomBytes(32).toString('hex'),
   simulatorEnabled: env.SIMULATOR !== 'off',

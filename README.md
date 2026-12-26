@@ -40,7 +40,7 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 | `GET /api/matches/:id` | `{ match, scorecard }` for the current game |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every ball after `seq` in order. Without `since`, the current game |
 | `POST /api/auth/signup` with `{ email, password, name }` | `{ token, user }` |
-| `POST /api/auth/login` with `{ email, password }` | `{ token, user }` |
+| `POST /api/auth/login` with `{ email, password }` | `{ token, user }`, or `429` after too many failed tries |
 | `GET /api/auth/me` | `{ user }` |
 | `POST /api/matches/:id/predictions` with `{ innings, over, bucket }` | `{ prediction }`, or `409` if the over isn't open or you already predicted it. During innings 2, add `game` with the next game's number to predict its innings 1 |
 | `GET /api/matches/:id/predictions` | `{ predictions }`, your own, newest first |
@@ -52,7 +52,8 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 Send the token as `Authorization: Bearer <token>`. New accounts are fans; make an admin
 with `npm run set-role -- someone@example.com admin`.
 
-A `429` says how many seconds to wait, in `retryAfter` and the `Retry-After` header.
+A `429` says how many seconds to wait, in `retryAfter` and the `Retry-After` header. Behind a
+proxy, set `TRUST_PROXY_HOPS` so log in limits see each fan's own address.
 
 A ball's `over` is 0-based. `seq` never restarts, even when the demo match loops.
 
