@@ -13,14 +13,14 @@ const best = (people, value) => people.filter((p) => value(p) === Math.max(...pe
 
 // One entry per topic, described by `about`. A question fits if it matches `needs`, and every
 // other word in it is in `words` or COMMON.
-const COMMON = 'who whos what whats which is are was were the a an in this match game of for has have had did does do how many much now so far right current currently please tell me show by at innings';
+const COMMON = 'who whos what whats which is are was were the a an in this match game of for has have had did does do how many much now so far right current currently please tell me show at';
 const TOPICS = {
   score: {
-    about: 'the score or total of one or both teams', needs: /^(?!.*\bwho).*\b(scored?|total)\b/, words: 'score scored total runs made latest live',
+    about: 'the score or total of one or both teams', needs: /^(?!.*\bwho).*\b(scored?|total)\b/, words: 'score scored total runs made latest live by',
     answer: ({ innings }) => innings.map((i) => `${i.battingTeam}: ${i.runs}/${i.wickets} in ${i.overs} overs.`).join(' '),
   },
   top_scorer: {
-    about: 'who has the most runs', needs: /\b(top|highest|leading|best|most)\b.*\b(scorer|scored|runs|batter|batsman)\b/, words: 'top highest leading best most scorer scored runs batter batsman',
+    about: 'who has the most runs', needs: /\b(top|highest|leading|best|most)\b.*\b(scorer|scored|runs|batter|batsman)\b/, words: 'top highest leading best most scorer scored runs batter batsman by',
     answer({ innings, scope }) {
       const top = best(innings.flatMap((i) => i.batters), (p) => p.runs);
       if (!top[0].runs) return `Nobody has scored a run off the bat yet ${scope}.`;
@@ -28,7 +28,7 @@ const TOPICS = {
     },
   },
   top_bowler: {
-    about: 'who has the most wickets or the best bowling', needs: /\b(top|best|leading|most|highest)\b.*\b(bowler|bowling|wickets?)\b/, words: 'top best leading most highest bowler bowling wicket wickets taker taken took',
+    about: 'who has the most wickets or the best bowling', needs: /\b(top|best|leading|most|highest)\b.*\b(bowler|bowling|wickets?)\b/, words: 'top best leading most highest bowler bowling wicket wickets taker taken took by',
     bowling: true,
     answer({ innings, scope }) {
       const top = best(best(innings.flatMap((i) => i.bowlers), (p) => p.wickets), (p) => -p.runs);
@@ -38,14 +38,14 @@ const TOPICS = {
   },
   player: {
     about: "one player's batting and bowling: runs, balls, fours, sixes, strike rate, wickets, or if they are out (set player)",
-    words: 'score scored runs made hit balls faced fours sixes strike rate out batting bowling doing wickets wicket taken took figures economy conceded',
-    answer({ card, player }) {
-      const [bat, bowl] = ['batters', 'bowlers'].map((role) => card.innings.flatMap((i) => i[role]).find((p) => p.name === player));
+    needs: /^(?!.*\bwho)/, words: 'by score scored runs made hit balls faced fours sixes strike rate out batting bowling doing wickets wicket taken took figures economy conceded',
+    answer({ innings, player, scope }) {
+      const [bat, bowl] = ['batters', 'bowlers'].map((role) => innings.flatMap((i) => i[role]).find((p) => p.name === player));
       const parts = [
         bat && `${bat.runs} off ${count(bat.balls, 'ball')} (${count(bat.fours, 'four')}, ${count(bat.sixes, 'six')}, strike rate ${bat.strikeRate}), ${bat.out ? `out ${bat.dismissal}` : 'not out'}`,
         bowl && `${count(bowl.wickets, 'wicket')} for ${count(bowl.runs, 'run')} in ${bowl.overs} overs`,
       ].filter(Boolean);
-      return parts.length ? `${player} in this game: ${parts.join('; ')}.` : `${player} hasn't batted or bowled yet in this game.`;
+      return parts.length ? `${player} ${scope}: ${parts.join('; ')}.` : `${player} hasn't batted or bowled ${scope}.`;
     },
   },
   chase: {
@@ -53,9 +53,9 @@ const TOPICS = {
     answer({ card, match }) {
       const { current } = card;
       const rate = `${current.battingTeam} are scoring at ${current.runRate} an over.`;
-      if (!card.target) return `There is no target yet, because the first innings is still on. ${rate}`;
+      if (!card.target) return isDone(current, match) ? `The target is ${current.runs + 1}. The chase hasn't started yet.` : `There is no target yet, because the first innings is still on. ${rate}`;
+      if (!card.runsNeeded || isDone(current, match)) return `The target was ${card.target}. ${result(card, match)}`;
       const left = match.overs_per_innings * 6 - current.legalBalls;
-      if (!card.runsNeeded || !left || current.wickets >= 10) return result(card, match);
       return `${current.battingTeam} need ${count(card.runsNeeded, 'run')} from ${count(left, 'ball')}, which is ${runRate(card.runsNeeded, left)} an over. The target is ${card.target}. ${rate}`;
     },
   },
@@ -64,7 +64,7 @@ const TOPICS = {
     answer: ({ card, match }) => result(card, match),
   },
   wickets: {
-    about: 'how many wickets have fallen, who is out and how', needs: /\b(wickets?|out)\b/, words: 'wicket wickets fallen fell lost down out got',
+    about: 'how many wickets a team has lost, who is out and how', needs: /\b(wickets?|out)\b/, words: 'wicket wickets fallen fell lost down out got',
     answer: ({ innings }) => innings.map((i) => {
       const out = i.batters.filter((p) => p.out).map((p) => `${p.name} (${p.dismissal})`);
       return out.length ? `${i.battingTeam} have lost ${count(i.wickets, 'wicket')}: ${list(out)}.` : `${i.battingTeam} haven't lost a wicket.`;
@@ -72,13 +72,13 @@ const TOPICS = {
   },
   last_wicket: {
     about: 'the most recent wicket', needs: /\b(last|latest) (wicket|out)\b/, words: 'last latest wicket out',
-    answer({ balls }) {
-      const b = balls.findLast((ball) => ball.wicket_kind);
-      return b ? `The last wicket was ${b.dismissed}, ${b.wicket_kind}, in over ${b.over_no + 1} of the ${b.batting_team} innings. ${b.bowler} was bowling.` : 'No wicket has fallen yet in this game.';
+    answer({ balls, innings, scope }) {
+      const b = balls.findLast((ball) => ball.wicket_kind && innings.some((i) => i.innings === ball.innings));
+      return b ? `The last wicket was ${b.dismissed}, ${b.wicket_kind}, in over ${b.over_no + 1} of the ${b.batting_team} innings. ${b.bowler} was bowling.` : `No wicket has fallen ${scope}.`;
     },
   },
   boundaries: {
-    about: 'how many fours and sixes, and who hit the most', needs: /\b(sixes|fours|boundaries)\b/, words: 'sixes fours boundaries hit most',
+    about: 'how many fours and sixes, and who hit the most', needs: /\b(sixes|fours|boundaries)\b/, words: 'sixes fours boundaries hit most by',
     answer({ innings, scope }) {
       const batters = innings.flatMap((i) => i.batters);
       return ['six', 'four'].map((kind) => {
@@ -89,7 +89,7 @@ const TOPICS = {
     },
   },
   extras: {
-    about: 'wides, no-balls, byes and leg byes', needs: /\b(extras|wides|noballs|byes)\b/, words: 'extras wides noballs byes given bowled',
+    about: 'wides, no-balls, byes and leg byes', needs: /\b(extras|wides|noballs|byes)\b/, words: 'extras wides noballs byes',
     answer: ({ innings }) => innings.map(({ battingTeam, extras: e }) => `Extras in the ${battingTeam} innings: ${count(e.wide + e.noball + e.bye + e.legbye, 'run')} (wides ${e.wide}, no-balls ${e.noball}, byes ${e.bye}, leg byes ${e.legbye}).`).join(' '),
   },
   over: {
@@ -103,17 +103,16 @@ const TOPICS = {
     },
   },
   last_ball: {
-    about: 'the last ball, or who is batting or bowling now', needs: /\b(last ball|happened|batting|bowling|crease|strike|facing)\b/, words: 'last ball just happened batting bowling crease on strike facing',
+    about: 'the last ball, or who is batting or bowling now', needs: /^(?!.*\blast (?!ball)).*\b(last ball|happened|batting|bowling|crease|strike|facing)\b/, words: 'last ball just happened batting bowling crease on strike facing',
     answer: ({ balls }) => `The last ball: ${readyMadeLine(balls.at(-1))} ${balls.at(-1).bowler} bowled it to ${balls.at(-1).batter}, with ${balls.at(-1).non_striker} at the other end.`,
   },
 };
 
-// Topics where a team or innings in the question changes nothing.
-const WHOLE_GAME = new Set(['player', 'chase', 'result', 'last_wicket', 'last_ball']);
+const isDone = (innings, match) => innings.wickets >= 10 || innings.legalBalls >= match.overs_per_innings * 6;
 
 function result(card, match) {
   const [first, second] = card.innings;
-  const over = second && (!card.runsNeeded || second.wickets >= 10 || second.legalBalls >= match.overs_per_innings * 6);
+  const over = second && (!card.runsNeeded || isDone(second, match));
   if (!over) return `There is no result yet. ${TOPICS.score.answer({ innings: card.innings })}`;
   if (!card.runsNeeded) return `${second.battingTeam} won by ${count(10 - second.wickets, 'wicket')}.`;
   return card.runsNeeded === 1 ? 'The game was a tie.' : `${first.battingTeam} won by ${count(card.runsNeeded - 1, 'run')}.`;
@@ -131,25 +130,37 @@ export function readQuestion(question, match) {
   for (const name of playersOf(match)) for (const part of [name, ...name.split(' ')]) cut(part.toLowerCase(), () => found.players.add(name));
   for (const team of [match.team_a, match.team_b]) for (const part of [team, team.split(' ')[0]]) cut(part.toLowerCase(), () => found.teams.add(team));
   const query = {};
-  text = text.replace(/ (first|1st|second|2nd) innings /, (_, n) => { query.innings = /1|f/.test(n) ? 1 : 2; return ' '; })
+  text = text.replace(/ (first|1st|second|2nd|this|current) innings /, (_, n) => { query.innings = { f: 1, 1: 1, s: 2, 2: 2 }[n[0]] ?? 'current'; return ' '; })
     .replace(/ over (\d{1,3}) | (\d{1,3})(?:st|nd|rd|th) over /, (_, a, b) => { query.over = Number(a ?? b); return ' over '; });
   if (found.players.size > 1 || found.teams.size > 1) return null;
   [query.player] = found.players;
   [query.team] = found.teams;
   const words = text.trim().split(' ');
-  const fits = ([topic, { needs, words: own }]) => (query.player ? topic === 'player' : needs?.test(text))
+  const fits = ([topic, { needs, words: own }]) => Boolean(query.player) === (topic === 'player') && needs.test(text)
     && (topic === 'over') === (query.over !== undefined) && words.every((w) => `${COMMON} ${own}`.split(' ').includes(w));
   const topic = Object.entries(TOPICS).find(fits)?.[0];
+  // "Krikbuzz's wickets" could be the ones they took or the ones they lost.
+  if (topic === 'wickets' && query.team && !/^(?!.* got ).* (lost|fallen|fell|down|out) /.test(text)) return null;
   return topic ? { topic, ...query } : null;
 }
 
-export function answerTopic({ topic, player, team, innings: number, over }, match, balls) {
+// Returns null if the topic can't be answered for the team or innings asked about.
+export function answerTopic({ topic, player, team, innings: asked, over }, match, balls) {
   if (!balls.length) return 'No ball has been bowled in this game yet.';
   const card = buildScorecard(balls);
   const { answer, bowling } = TOPICS[topic];
+  const now = card.current;
+  const number = asked === 'current' ? now.innings : asked;
+  // These are about the game as it stands, so not about an earlier innings or the other side.
+  if (['chase', 'result', 'last_ball'].includes(topic) && number && number !== now.innings) return null;
+  if (team && (['last_ball', 'last_wicket'].includes(topic) || (topic === 'chase' && team !== now.battingTeam))) return null;
+  if (team && player && !TEAMS[team]?.includes(player)) return null;
+  if (number > now.innings) return 'That innings hasn\'t started yet.';
+  const inTime = card.innings.filter((i) => !number || i.innings === number);
   // For a bowling question, a team's figures are in the other team's innings.
-  const innings = WHOLE_GAME.has(topic) ? card.innings : card.innings.filter((i) => (!number || i.innings === number) && (!team || (i.battingTeam === team) !== Boolean(bowling)));
-  if (!innings.length) return `${team ? `${team} haven't ${bowling ? 'bowled' : 'batted'}` : 'That innings hasn\'t started'} yet in this game.`;
+  const innings = inTime.filter((i) => !team || player || topic === 'result' || (i.battingTeam === team) !== Boolean(bowling));
+  if (!innings.length && number) return `${inTime[0].battingTeam} ${number === now.innings ? 'are batting' : 'batted'} in that innings, not ${bowling ? 'bowling' : team}.`;
+  if (!innings.length) return `${team} haven't ${bowling ? 'bowled' : 'batted'} yet in this game.`;
   // Says which part of the game was asked about, so the best of one innings isn't called the best of the game.
   const scope = innings.length === card.innings.length ? 'in this game' : `in the ${innings[0].battingTeam} innings`;
   return answer({ card, innings, scope, balls, match, player, over });
@@ -157,5 +168,5 @@ export function answerTopic({ topic, player, team, innings: number, over }, matc
 
 export async function askMatch(match, question) {
   const query = readQuestion(question, match);
-  return query ? answerTopic(query, match, await gameBalls(match)) : REFUSAL;
+  return (query && answerTopic(query, match, await gameBalls(match))) ?? REFUSAL;
 }
