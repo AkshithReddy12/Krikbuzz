@@ -20,30 +20,33 @@ before(async () => {
     `INSERT INTO matches (id, title, team_a, team_b) VALUES ($1, 't', 'Krikbuzz XI', 'Simulator XI'),
      ($2, 't', 'Nobody', 'Simulator XI')`, [RUN, `${RUN}-x`],
   );
-  server = createApp().listen(0);
+  const app = createApp();
+  app.set('trust proxy', 1);
+  server = app.listen(0);
 });
 
 after(async () => {
   if (dbUp) {
     await new Promise((resolve) => server.close(resolve));
     await query('DELETE FROM matches WHERE starts_with(id, $1)', [RUN]);
-    await query('DELETE FROM users WHERE starts_with(email, $1)', [RUN]);
+    await query('DELETE FROM users WHERE starts_with(lower(email), $1)', [RUN]);
+    await query('DELETE FROM rate_limits WHERE strpos(key, $1) > 0', [RUN]);
   }
   await pool.end();
 });
 
 const authTest = (name, fn) => test(name, (t) => (dbUp ? fn(t) : t.skip('Postgres is not running')));
 
-async function call(method, path, body, token) {
+async function call(method, path, body, token, ip = RUN) {
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
     method,
-    headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': ip, ...(token && { authorization: `Bearer ${token}` }) },
     body: body && JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
 }
 const signup = (body) => call('POST', '/auth/signup', body);
-const login = (body) => call('POST', '/auth/login', body);
+const login = (body, ip) => call('POST', '/auth/login', body, null, ip);
 const me = (token) => call('GET', '/auth/me', undefined, token);
 
 authTest('sign up, log in and use the token', async () => {
@@ -74,6 +77,55 @@ authTest('a wrong password and an unknown email get the same answer', async () =
   const expected = { status: 401, body: { error: 'wrong_email_or_password' } };
   assert.deepEqual(await login({ ...body, password: 'incorrect horse' }), expected);
   assert.deepEqual(await login(account('nobody')), expected);
+});
+
+// How many of these log ins got each status.
+const tally = async (logins) => (await Promise.all(logins)).reduce((n, { status }) => ({ ...n, [status]: (n[status] ?? 0) + 1 }), {});
+
+authTest('ten wrong passwords block that address on that account, even all at once', async () => {
+  const good = account('guess');
+  const bad = { ...good, password: 'incorrect horse' };
+  await signup(good);
+  assert.deepEqual(await tally(Array.from({ length: 40 }, () => login(good, `${RUN}-a`))), { 200: 40 });
+  for (let i = 0; i < 11; i++) assert.equal((await login(good, `${RUN}-a`)).status, 200);
+  // Those used up nothing, and a change of case is the same account.
+  assert.deepEqual(await tally(Array.from({ length: 25 }, (_, i) =>
+    login({ email: i % 2 ? bad.email : ` ${bad.email.toUpperCase()}`, password: `wrong guess ${i}` }, `${RUN}-a`))), { 401: 10, 429: 15 });
+  const blocked = await login(good, `${RUN}-a`);
+  assert.deepEqual([blocked.status, blocked.body.error], [429, 'too_many_attempts']);
+  assert.ok(blocked.body.retryAfter > 880 && blocked.body.retryAfter <= 900);
+  assert.equal((await login(good, `fake, ${RUN}-a`)).status, 429, 'a made-up address must not help');
+  assert.equal((await login(good, `${RUN}-b`)).status, 200, 'the fan can still log in from elsewhere');
+  assert.equal((await login(account('one'), `${RUN}-a`)).status, 200, 'and others can from the same address');
+});
+
+authTest('an account has a wider limit across all addresses', async () => {
+  const good = account('wide');
+  await signup(good);
+  await query(
+    `INSERT INTO rate_limits VALUES ($1, array_fill(now(), '{99}'), now() + interval '15 minutes')`, [`login-account:${good.email}`]);
+  const bad = { ...good, password: 'incorrect horse' };
+  assert.equal((await login(good, `${RUN}-d`)).status, 200);
+  assert.equal((await login(bad, `${RUN}-d`)).status, 401);
+  assert.equal((await login(good, `${RUN}-e`)).status, 429);
+  const { rows } = await query('SELECT hits FROM rate_limits WHERE key = $1', [`login-pair:${RUN}-e:${good.email}`]);
+  assert.deepEqual(rows, [{ hits: [] }], 'a refused try must not count against the address too');
+});
+
+authTest('fifty fans can log in at once from one address, whatever others there got wrong', async () => {
+  const [ip, fans] = [`${RUN}-f`, Array.from({ length: 50 }, (_, i) => account(`crowd${i}`))];
+  await Promise.all(fans.map(signup));
+  const wrong = Array.from({ length: 250 }, (_, i) => login(account(`nobody${i}`), ip));
+  assert.deepEqual(await tally(wrong), { 401: 250 });
+  assert.deepEqual(await tally(fans.map((f) => login(f, ip))), { 200: 50 });
+});
+
+test('production needs a secret and the number of proxies', () => {
+  const start = (env) => spawnSync(process.execPath, ['src/config.js'], {
+    env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: 's', TRUST_PROXY_HOPS: '0', ...env } }).status;
+  assert.equal(start({}), 0);
+  assert.equal(createApp().get('trust proxy'), config.trustProxyHops);
+  for (const env of [{ JWT_SECRET: '' }, { TRUST_PROXY_HOPS: '' }, { TRUST_PROXY_HOPS: 'true' }]) assert.equal(start(env), 1);
 });
 
 authTest('bad input is a 400', async () => {

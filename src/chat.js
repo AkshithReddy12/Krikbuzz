@@ -2,13 +2,18 @@
 import { query } from './db.js';
 
 const MAX_LENGTH = 280;
-const COLUMNS = 'c.id::int, u.id::int AS user_id, u.name, c.text, c.created_at';
+const COLUMNS = 'c.id::int, u.id::int AS "userId", u.name, c.text, c.created_at AS "createdAt"';
+
+// Characters that change the reading direction, and can show text backwards.
+const DIRECTION = /[\u202A-\u202E\u2066-\u2069]/g;
+// Letters, numbers, punctuation and symbols, except the few that look blank.
+const VISIBLE = /[[\p{L}\p{N}\p{P}\p{S}]--[\p{Default_Ignorable_Code_Point}\u2800]]/v;
 
 // Returns the text to store, or null when it is blank, too long or not text.
 export function cleanText(value) {
   if (typeof value !== 'string') return null;
-  const text = value.replace(/\s+/g, ' ').trim();
-  const visible = /[\p{L}\p{N}\p{P}\p{S}]/u.test(text) && !/\p{Cc}/u.test(text);
+  const text = value.replace(DIRECTION, '').replace(/\s+/g, ' ').trim();
+  const visible = VISIBLE.test(text) && !/\p{Cc}/u.test(text);
   // Counts characters as Postgres does, so an emoji is one, not two.
   return visible && [...text].length <= MAX_LENGTH ? text : null;
 }

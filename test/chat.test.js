@@ -66,15 +66,15 @@ async function watch(t, match) {
 chatTest('a message reaches every fan of that match, and is there for the next one', async (t) => {
   const { user, say } = await fan('asha');
   const [one, two, elsewhere] = await Promise.all([watch(t, RUN), watch(t, RUN), watch(t, OTHER)]);
-  const { status, message } = await say('  What a\n shot! ');
+  const { status, message } = await say(' \u202e What a\n\u2066 shot! 👨‍👩‍👧 ');
   assert.equal(status, 201);
-  const { id, created_at, ...rest } = message;
-  assert.ok(id && created_at);
-  assert.deepEqual(rest, { user_id: user.id, name: 'asha', text: 'What a shot!' });
+  const { id, createdAt, ...rest } = message;
+  assert.ok(id && createdAt);
+  assert.deepEqual(rest, { userId: user.id, name: 'asha', text: 'What a shot! 👨‍👩‍👧' });
   await sleep(100);
   assert.deepEqual([one, two, elsewhere], [[{ type: 'chat', message }], [{ type: 'chat', message }], []]);
   await say('Four more');
-  assert.deepEqual((await call('GET')).messages.map((m) => m.text), ['What a shot!', 'Four more']);
+  assert.deepEqual((await call('GET')).messages.map((m) => m.text), ['What a shot! 👨‍👩‍👧', 'Four more']);
   assert.deepEqual((await call('GET', null, undefined, OTHER)).messages, []);
 });
 
@@ -89,7 +89,7 @@ chatTest('bad messages are refused and do not use up the limit', async () => {
   const { say } = await fan('bad');
   assert.equal((await call('POST', 'junk', { text: 'hi' })).status, 401);
   assert.equal((await say('hi', 'nope')).status, 404);
-  for (const text of [undefined, 7, ['hi'], '', ' \n ', '\u200b', 'a\0b', 'x'.repeat(281)]) {
+  for (const text of [undefined, 7, ['hi'], '', ' \n ', '\u200b', '\u2800', '\u3164 \u115f', '\u202e', 'a\0b', 'x'.repeat(281)]) {
     assert.equal((await say(text)).status, 400, JSON.stringify(text));
   }
   assert.equal((await say('🏏'.repeat(280))).status, 201);
@@ -114,16 +114,16 @@ chatTest('a fan gets 5 messages per 10 seconds, even all at once and across matc
 
 chatTest('places free up one by one, and refused tries do not extend the wait', async () => {
   const key = `${RUN}-window`;
-  const go = () => take(key, 2, 1);
-  assert.equal(await go(), 0);
+  const go = () => take([[key, 2]], 1);
+  assert.ok((await go()).release);
   await sleep(500);
-  assert.equal(await go(), 0);
-  assert.equal(await go(), 1);
+  assert.ok((await go()).release);
+  assert.equal((await go()).retryAfter, 1);
   await sleep(600); // the first has expired, the second has not
-  assert.equal(await go(), 0);
-  assert.equal(await go(), 1);
+  assert.ok((await go()).release);
+  assert.ok((await go()).retryAfter);
   await clearExpiredLimits();
-  assert.equal(await go(), 1, 'a limit still in use must be kept');
+  assert.ok((await go()).retryAfter, 'a limit still in use must be kept');
   await sleep(1100);
   await clearExpiredLimits();
   assert.equal((await query('SELECT 1 FROM rate_limits WHERE key = $1', [key])).rowCount, 0);

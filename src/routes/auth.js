@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { logIn, requireUser, signUp } from '../auth.js';
+import { take, tooMany } from '../rate-limit.js';
 
 export const authRouter = Router();
 
@@ -22,12 +23,40 @@ authRouter.post('/signup', async (req, res) => {
   res.status(201).json(session);
 });
 
+// Failed log ins allowed in 15 minutes. Both limits are per account, so nothing a
+// stranger does can lock out everyone who shares an address. The tight one is for
+// one address, so guessing from elsewhere doesn't quickly lock the owner out.
+const loginLimits = (ip, email) => [
+  [`login-pair:${ip}:${email}`, 10],
+  [`login-account:${email}`, 100],
+];
+
+// The try is counted before the password is checked, so guesses sent together
+// can't slip past the limit. A correct password gives it back.
+async function limitedLogIn(ip, email, password) {
+  const { release, retryAfter } = await take(loginLimits(ip, email), 15 * 60);
+  if (retryAfter) return { retryAfter };
+  const session = await logIn({ email, password });
+  if (session) await release();
+  return { session };
+}
+
+// The same log in sent many times at once, as in a load test, is one try.
+const inProgress = new Map();
+function logInOnce(...args) {
+  const key = JSON.stringify(args);
+  if (!inProgress.has(key)) inProgress.set(key, limitedLogIn(...args).finally(() => inProgress.delete(key)));
+  return inProgress.get(key);
+}
+
 authRouter.post('/login', async (req, res) => {
-  const { email, password } = req.body ?? {};
+  const { password } = req.body ?? {};
+  const email = trim(req.body?.email);
   if (!isText(email, 1, 254) || !isText(password, 1, 128)) {
     return res.status(400).json({ error: 'email and password are required' });
   }
-  const session = await logIn({ email: email.trim(), password });
+  const { session, retryAfter } = await logInOnce(req.ip, email, password);
+  if (retryAfter) return tooMany(res, 'too_many_attempts', retryAfter);
   if (!session) return res.status(401).json({ error: 'wrong_email_or_password' });
   res.json(session);
 });
