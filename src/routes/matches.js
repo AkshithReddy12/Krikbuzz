@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { requireAdmin, requireUser } from '../auth.js';
 import { ballsSince, gameBalls, getMatch, isSeq, listMatches, matchDetail, publicBall } from '../matches.js';
+import { addMessage, cleanText, recentMessages } from '../chat.js';
 import { BUCKETS, leaderboard, myPredictions, predict } from '../predictions.js';
+import { take, tooMany } from '../rate-limit.js';
 import { TEAMS } from '../simulator/engine.js';
 import { createSimulator } from '../simulator/runner.js';
 
@@ -79,4 +81,19 @@ matchesRouter.get('/:id/predictions', requireUser, async (req, res) => {
 
 matchesRouter.get('/:id/leaderboard', async (req, res) => {
   res.json({ leaderboard: await leaderboard(req.match.id) });
+});
+
+matchesRouter.get('/:id/chat', async (req, res) => {
+  res.json({ messages: await recentMessages(req.match.id) });
+});
+
+// Each fan may send 5 messages in any 10 seconds, across all matches.
+matchesRouter.post('/:id/chat', requireUser, async (req, res) => {
+  const text = cleanText(req.body?.text);
+  if (!text) return res.status(400).json({ error: 'text must be 1 to 280 characters' });
+  const retryAfter = await take(`chat:${req.user.id}`, 5, 10);
+  if (retryAfter) return tooMany(res, 'too_many_messages', retryAfter);
+  const message = await addMessage(req.match.id, req.user.id, text);
+  req.app.locals.broadcast?.(req.match.id, { type: 'chat', message });
+  res.status(201).json({ message });
 });

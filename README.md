@@ -45,10 +45,14 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 | `POST /api/matches/:id/predictions` with `{ innings, over, bucket }` | `{ prediction }`, or `409` if the over isn't open or you already predicted it. During innings 2, add `game` with the next game's number to predict its innings 1 |
 | `GET /api/matches/:id/predictions` | `{ predictions }`, your own, newest first |
 | `GET /api/matches/:id/leaderboard` | `{ leaderboard }`, also sent live as `{ "type": "leaderboard" }` after each scored over |
+| `POST /api/matches/:id/chat` with `{ text }` | `{ message }`, also sent live as `{ "type": "chat" }`. `429` after 5 messages in 10 seconds |
+| `GET /api/matches/:id/chat` | `{ messages }`, the latest 50, oldest first |
 | `POST /api/matches/:id/simulate` with `{ balls }` | Admins only: bowls 1 to 36 balls now |
 
 Send the token as `Authorization: Bearer <token>`. New accounts are fans; make an admin
 with `npm run set-role -- someone@example.com admin`.
+
+A `429` says how many seconds to wait, in `retryAfter` and the `Retry-After` header.
 
 A ball's `over` is 0-based. `seq` never restarts, even when the demo match loops.
 
