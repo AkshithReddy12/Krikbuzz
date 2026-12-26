@@ -53,7 +53,7 @@ function table(caption, heads, rows) {
 
 // The innings being played comes first.
 function drawCard({ innings }) {
-  $('card').replaceChildren(...innings.toReversed().flatMap((i) => [
+  $('card').replaceChildren(...[...innings].reverse().flatMap((i) => [
     el('h2', {}, el('span', { text: i.battingTeam }), ' ', el('span', { text: `${i.runs}/${i.wickets} (${i.overs})` })),
     table(`${i.battingTeam} batting`, ['Batter', 'Runs', 'Balls', '4s', '6s'], i.batters.map((p) => [p.name, p.out ? p.dismissal : 'not out', p.runs, p.balls, p.fours, p.sixes])),
     table(`Bowling to ${i.battingTeam}`, ['Bowler', 'Wickets', 'Runs', 'Overs', 'Economy'], i.bowlers.map((p) => [p.name, '', p.wickets, p.runs, p.overs, p.economy])),
@@ -137,7 +137,7 @@ async function load() {
     document.querySelector('main').classList.add('failed');
     $('score-text').textContent = 'No score to show';
   }
-  document.querySelector('main').ariaBusy = 'false';
+  document.querySelector('main').setAttribute('aria-busy', 'false');
 }
 
 const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -160,7 +160,8 @@ tabs.forEach((tab, i) => {
 select(tabs[0]);
 
 $('problem').querySelector('button').onclick = load;
-// A phone that slept or changed network may hold a dead connection. Closing one can take minutes, so don't wait for it.
+// A phone that slept or changed network may hold a dead connection. The server
+// sends something every 10 seconds. Closing a dead one can take minutes, so don't wait for it.
 setInterval(() => {
   if (!balls.length || socket?.readyState !== WebSocket.OPEN || Date.now() - lastHeard < 20_000) return;
   socket.onclose();

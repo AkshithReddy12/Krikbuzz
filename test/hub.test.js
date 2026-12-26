@@ -152,6 +152,14 @@ hubTest('a fan who stops answering pings is dropped, others are not', async ({ s
   assert.ok(isOpen(ok));
 });
 
+hubTest('a fan hears from the server even when no ball is bowled', async ({ start }) => {
+  const { connect } = await start({ aliveMs: 50 });
+  const fan = connect(0);
+  await until(() => fan.other.length === 3);
+  assert.deepEqual(fan.other[0], { type: 'alive' });
+  assert.equal(fan.balls.length, 0);
+});
+
 hubTest('a frozen fan does not hold up a shutdown', async ({ start }) => {
   const { hub, server, connect } = await start({ closeMs: 100 });
   const frozen = connect(0);
