@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addBall, gameState, mark, toRow } from '../public/state.js';
+import { addBall, gameState, mark, nextOver, overName, toRow } from '../public/state.js';
 import { createApp } from '../src/app.js';
 import { publicBall } from '../src/matches.js';
 import { buildScorecard } from '../src/scorecard.js';
@@ -40,6 +40,25 @@ test('repeated balls are ignored, and a new game clears the old one', () => {
   assert.deepEqual([add(3, 2), balls], ['game', [{ seq: 3, game: 2 }]]);
 });
 
+test('the over to predict is always the next one to start', () => {
+  const key = (o) => [o.game, o.innings, o.over];
+  for (let seed = 1; seed < 200; seed++) {
+    const rows = play(seed), balls = rows.map(publicBall);
+    balls.forEach((ball, i) => {
+      const target = nextOver(ball, buildScorecard(rows.slice(0, i + 1)), 2);
+      const next = balls.slice(i).find((b) => key(b).join() !== key(ball).join()) ?? { game: 2, innings: 1, over: 0 };
+      assert.ok(target.over < 2, 'an over the match doesn\'t have');
+      // An innings can still end inside this over, and then the over offered is never bowled.
+      const endsEarly = target.over > 0 && next.over === 0;
+      if (!endsEarly) assert.deepEqual(key(target), key(next));
+      if (balls[i + 1]?.innings !== ball.innings) assert.deepEqual(key(target), key(next), 'after the last ball of an innings');
+    });
+  }
+  const last = { game: 1, innings: 1, over: 3 };
+  assert.deepEqual(nextOver(last, { current: { wickets: 10, legalBalls: 20 }, runsNeeded: null }, 20), { game: 1, innings: 2, over: 0 }, 'all out');
+  assert.deepEqual([{ ...last, over: 4 }, { ...last, innings: 2, over: 0 }, { game: 2, innings: 1, over: 0 }].map((o) => overName(o, last)), ['over 5', 'over 1 of the chase', 'over 1 of the next game']);
+});
+
 test('marks read like a scorer\'s book', () => {
   const of = (ball) => mark({ runs: 0, runsBat: 0, ...ball }).text;
   assert.deepEqual([of({}), of({ runs: 4, runsBat: 4 }), of({ wicketKind: 'bowled', runs: 1 }), of({ extraType: 'wide', runs: 1 }), of({ extraType: 'legbye', runs: 2 })], ['•', '4', 'W', 'wd', '2lb']);
@@ -54,7 +73,7 @@ test('the page and its files are served, with a policy against outside scripts',
   const host = `127.0.0.1:${server.address().port}`;
   assert.equal(page.headers.get('content-security-policy'), `default-src 'self'; connect-src 'self' ws://${host} wss://${host}; frame-ancestors 'none'`);
   for (const [, path] of `${await page.text()} src="/fonts/archivo.woff2"`.matchAll(/(?:href|src)="(\/[^"]+)"/g)) assert.equal((await get(path)).status, 200, path);
-  for (const path of ['/scorecard.js', '/state.js', '/main.js']) {
+  for (const path of ['/scorecard.js', '/state.js', '/main.js', '/page.js', '/account.js', '/play.js']) {
     const script = await get(path);
     assert.match(script.headers.get('content-type'), /javascript/);
     // Older iPhones don't have these, and one missing method breaks the whole page.

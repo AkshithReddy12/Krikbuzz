@@ -26,6 +26,19 @@ export function mark(b) {
 
 export const count = (n, thing) => `${n} ${thing}${n === 1 ? '' : 's'}`;
 
+const isDone = ({ current: now, runsNeeded: need }, overs) => now.wickets >= 10 || now.legalBalls >= overs * 6 || need === 0;
+
+// The first over that hasn't started: in this innings, else the chase, else the next game.
+export function nextOver({ game, innings, over }, card, overs) {
+  if (over + 1 < overs && !isDone(card, overs)) return { game, innings, over: over + 1 };
+  return innings === 1 ? { game, innings: 2, over: 0 } : { game: game + 1, innings: 1, over: 0 };
+}
+
+export function overName(o, last) {
+  const part = o.game > last.game ? ' of the next game' : o.innings > last.innings ? ' of the chase' : '';
+  return `over ${o.over + 1}${part}`;
+}
+
 // One line on where the game stands.
 export function gameState(card, oversPerInnings) {
   const { current: now, runsNeeded: need, innings } = card;
