@@ -20,6 +20,8 @@ export const config = Object.freeze({
   // Proxies in front of the app. Too high, and clients can fake their address.
   // Too low, and everyone seems to share the proxy's.
   trustProxyHops: Number(env.TRUST_PROXY_HOPS) || 0,
+  // Only needed to run more than one copy of the server.
+  redisUrl: env.REDIS_URL || '',
   // Without a secret, logins end at every restart, but tokens can't be forged.
   jwtSecret: env.JWT_SECRET || randomBytes(32).toString('hex'),
   // AI is optional. Without a key, every ball keeps its ready-made line.

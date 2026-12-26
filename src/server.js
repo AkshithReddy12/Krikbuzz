@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { createBus } from './bus.js';
 import { createCommentator, SUMMARY_WORDS } from './commentary.js';
 import { config } from './config.js';
 import { createGemini } from './gemini.js';
@@ -17,17 +18,18 @@ const server = app.listen(config.port, () => {
 
 const hub = createHub();
 hub.attach(server);
+const bus = createBus({ url: config.redisUrl, hub }); // tells the other copies too
 
 // Runs after an over is scored, whether the match or an admin bowled it.
 const sendLeaderboard = async (matchId) => {
-  hub.broadcast(matchId, { type: 'leaderboard', leaderboard: await leaderboard(matchId) });
+  bus.broadcast(matchId, { type: 'leaderboard', leaderboard: await leaderboard(matchId) });
 };
 app.locals.onScored = sendLeaderboard;
-app.locals.broadcast = hub.broadcast;
+app.locals.broadcast = bus.broadcast;
 
-const comment = createCommentator({ ask: ai, onLine: hub.broadcast, isWatched: hub.isWatched });
-const summarize = createSummarizer({ ask: ai, onSummary: hub.broadcast, isWatched: hub.isWatched, words: SUMMARY_WORDS });
-app.locals.onBall = afterBall({ wake: hub.wake, comment, summarize });
+const comment = createCommentator({ ask: ai, onLine: bus.broadcast, isWatched: bus.isWatched });
+const summarize = createSummarizer({ ask: ai, onSummary: bus.broadcast, isWatched: bus.isWatched, words: SUMMARY_WORDS });
+app.locals.onBall = afterBall({ wake: bus.wake, comment, summarize });
 
 setInterval(() => {
   clearExpiredLimits().catch((err) => console.error('could not clear old limits:', err.message));
@@ -45,6 +47,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     simulator.stop();
     hub.close();
+    bus.close();
     server.close(() => process.exit(0));
   });
 }

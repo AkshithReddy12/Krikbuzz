@@ -63,6 +63,21 @@ A ball's `over` is 0-based. `seq` never restarts, even when the demo match loops
 as `{ "type": "ball", "seq": 126, ... }`. To reconnect, send the last `seq` you received.
 Without `since`, only new balls are sent.
 
+## Running more than one copy
+
+Set the same `DATABASE_URL`, `JWT_SECRET` and `REDIS_URL` on every copy. Redis pub/sub carries chat,
+commentary, leaderboards, summaries and "a ball was bowled" between them, so every fan sees the same match:
+
+```sh
+export REDIS_URL=redis://localhost:6380 JWT_SECRET=local-only
+PORT=3000 npm start
+PORT=3001 npm start   # in a second terminal, with the same settings
+```
+
+Without Redis, or while it is down, balls still reach every fan within half a second, because each copy
+also checks Postgres. Other messages reach only fans of the copy they were sent on. When Redis is back,
+every page gets `{ "type": "refresh" }` and loads what it missed.
+
 ## AI
 
 Every ball has a `commentary` line, built from its own facts. With `GEMINI_API_KEY` set in `.env`,
