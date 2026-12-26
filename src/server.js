@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { config } from './config.js';
 import { createHub } from './hub.js';
 import { leaderboard } from './predictions.js';
+import { clearExpiredLimits } from './rate-limit.js';
 import { createSimulator } from './simulator/runner.js';
 
 const app = createApp();
@@ -17,6 +18,11 @@ const sendLeaderboard = async (matchId) => {
   hub.broadcast(matchId, { type: 'leaderboard', leaderboard: await leaderboard(matchId) });
 };
 app.locals.onScored = sendLeaderboard;
+app.locals.broadcast = hub.broadcast;
+
+setInterval(() => {
+  clearExpiredLimits().catch((err) => console.error('could not clear old limits:', err.message));
+}, 10 * 60_000).unref();
 
 const simulator = createSimulator({
   intervalMs: config.simulatorIntervalMs,
