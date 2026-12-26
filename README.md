@@ -60,3 +60,10 @@ A ball's `over` is 0-based. `seq` never restarts, even when the demo match loops
 `/ws?matchId=demo&since=<seq>` sends every ball after `seq` in order, then live balls, each
 as `{ "type": "ball", "seq": 126, ... }`. To reconnect, send the last `seq` you received.
 Without `since`, only new balls are sent.
+
+## AI commentary
+
+Every ball has a `commentary` line, built from its own facts. With `GEMINI_API_KEY` set in `.env`,
+wickets, fours and sixes get an AI line a moment later, sent live as
+`{ "type": "commentary", "seq": 126, "text": "..." }`. The AI writes placeholders instead of numbers,
+the server fills them in, and any line that fails the checks is dropped.
