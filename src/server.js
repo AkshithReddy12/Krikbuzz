@@ -8,6 +8,7 @@ import { afterBall } from './live.js';
 import { clearOldGames } from './matches.js';
 import { leaderboard } from './predictions.js';
 import { clearExpiredLimits } from './rate-limit.js';
+import { finishAndExit } from './shutdown.js';
 import { createSimulator } from './simulator/runner.js';
 import { createSummarizer } from './summary.js';
 
@@ -49,6 +50,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     simulator.stop();
     hub.close();
     bus.close();
-    server.close(() => process.exit(0));
+    finishAndExit(server);
   });
 }

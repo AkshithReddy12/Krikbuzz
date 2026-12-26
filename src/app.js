@@ -23,8 +23,10 @@ export function createApp({
   app.set('trust proxy', config.trustProxyHops);
   app.use(express.json({ limit: '16kb' }));
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok' });
+  // proxyHops is what TRUST_PROXY_HOPS should be, when asked without an X-Forwarded-For of your own.
+  app.get('/api/health', (req, res) => {
+    const forwarded = req.get('x-forwarded-for');
+    res.json({ status: 'ok', proxyHops: forwarded ? forwarded.split(',').length : 0 });
   });
 
   app.use('/api/auth', authRouter);

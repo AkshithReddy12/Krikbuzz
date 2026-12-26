@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# What runs on Render: one web service and its Postgres, both on free plans. See "Deploy to Render" in README.md.
+projects:
+  - name: Krikbuzz
+    environments:
+      - name: Production
+        services:
+          - type: web
+            name: krikbuzz-live
+            runtime: node
+            region: singapore # the closest to India; can't be changed later
+            plan: free
+            branch: main
+            autoDeployTrigger: commit
+            buildCommand: npm ci
+            # Free plans have no separate migration step. exec lets Render's stop signal reach the app.
+            startCommand: node scripts/migrate.js && exec node src/server.js
+            healthCheckPath: /api/health
+            envVars:
+              - key: NODE_VERSION
+                value: "22"
+              - key: NODE_ENV
+                value: production
+              - key: DATABASE_URL
+                fromDatabase:
+                  name: krikbuzz-db
+                  property: connectionString
+              - key: JWT_SECRET
+                generateValue: true
+              # Not measured yet. Too low is the safe side: nobody can fake an address.
+              - key: TRUST_PROXY_HOPS
+                value: "1"
+              - key: GEMINI_API_KEY # optional, typed into Render, never stored here
+                sync: false
+        databases:
+          - name: krikbuzz-db
+            plan: free
+            region: singapore
+            postgresMajorVersion: "17" # the same as docker-compose.yml
+            ipAllowList: [] # only reachable from inside Render
