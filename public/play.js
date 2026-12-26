@@ -68,12 +68,16 @@ async function predict(bucket) {
   if (picked() || sending || !target) return;
   const { game, innings, over } = target; // what the fan saw, even if play moves on
   if (!user() && !await logIn(true)) return;
+  const id = user().id;
   sending = true;
   draw();
   try {
     const { prediction } = await call(`${matchApi}/predictions`, { game, innings, over, bucket });
-    mine = [prediction, ...mine.filter((p) => !same(p, prediction))];
-    $('predict-note').textContent = `Saved: ${BUCKETS[bucket]} in ${overName(prediction, last)}.`;
+    if (user()?.id === id) { // or someone else logged in meanwhile
+      mine = [prediction, ...mine.filter((p) => !same(p, prediction))];
+      $('predict-note').textContent = `Saved: ${BUCKETS[bucket]} in ${overName(prediction, last)}.`;
+    }
+    refresh(); // puts a first-time fan on the leaderboard
   } catch (err) {
     $('predict-note').textContent = { locked: 'That over has started. Predict the next one.', already_predicted: 'You already predicted that over.', login_required: 'Log in again to predict.' }[err.message] ?? 'That didn\'t go through. Try again.';
     if (err.message === 'already_predicted') loadMine().catch(() => {});

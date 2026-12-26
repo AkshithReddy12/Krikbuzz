@@ -1,8 +1,10 @@
 // Who is logged in, and the form for logging in or signing up.
 import { $ } from './page.js';
 
-let session = null;
-try { session = JSON.parse(localStorage.getItem('session')); } catch { /* storage is blocked, so a reload logs out */ }
+function stored() {
+  try { return JSON.parse(localStorage.getItem('session')); } catch { return null; } // storage is blocked, so a reload logs out
+}
+let session = stored();
 let changed = () => {};
 export const user = () => session?.user;
 
@@ -11,7 +13,7 @@ function setSession(next) {
   try {
     if (next) localStorage.setItem('session', JSON.stringify(next));
     else localStorage.removeItem('session');
-  } catch { /* as above */ }
+  } catch { /* storage is blocked */ }
   $('account').textContent = next ? 'Log out' : 'Log in';
   changed();
 }
@@ -31,7 +33,7 @@ export async function call(path, body) {
 }
 
 const form = $('login').querySelector('form');
-let signingUp = false;
+let signingUp = false, opened = 0;
 
 function setMode(signUp) {
   signingUp = signUp;
@@ -56,11 +58,16 @@ form.onsubmit = async (event) => {
   event.preventDefault();
   if (form.submit.disabled) return;
   form.submit.disabled = true;
+  const opening = opened;
+  const isCurrent = () => $('login').open && opening === opened; // false once the fan cancels
   $('login-error').textContent = '';
   try {
-    setSession(await call(`/api/auth/${signingUp ? 'signup' : 'login'}`, Object.fromEntries(new FormData(form))));
+    const next = await call(`/api/auth/${signingUp ? 'signup' : 'login'}`, Object.fromEntries(new FormData(form)));
+    if (!isCurrent()) return;
+    setSession(next);
     $('login').close();
   } catch (err) {
+    if (!isCurrent()) return;
     $('login-error').textContent = explain(err);
   }
   form.submit.disabled = false;
@@ -72,9 +79,13 @@ $('login-cancel').onclick = () => $('login').close();
 export function logIn(signUp = false) {
   setMode(signUp);
   form.reset();
+  form.submit.disabled = false;
+  opened += 1;
   $('login').showModal();
   return new Promise((done) => { $('login').onclose = () => done(Boolean(session)); });
 }
 
 $('account').onclick = () => (session ? setSession(null) : logIn());
+// Logging in or out in one tab does the same in the others.
+window.addEventListener('storage', ({ key }) => { if (key === 'session' || key === null) setSession(stored()); });
 export function onAccount(fn) { changed = fn; setSession(session); }
