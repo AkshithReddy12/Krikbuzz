@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createAsk } from './ask.js';
 import { config } from './config.js';
@@ -5,6 +6,8 @@ import { createGemini } from './gemini.js';
 import { createModerator } from './moderation.js';
 import { authRouter } from './routes/auth.js';
 import { matchesRouter } from './routes/matches.js';
+
+const file = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 
 // Builds the Express app without starting a server, so tests can mount it
 // on a random port and production can attach the WebSocket hub to it later.
@@ -31,6 +34,12 @@ export function createApp({
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not_found' });
   });
+
+  // The page loads nothing from other sites, and can't be put in a frame.
+  app.use((_req, res, next) => { res.set('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'"); next(); });
+  app.get('/scorecard.js', (_req, res) => res.sendFile(file('src/scorecard.js'))); // the same rules as the server
+  app.get('/fonts/archivo.woff2', (_req, res) => res.sendFile(file('node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2'), { maxAge: '1y' }));
+  app.use(express.static(file('public')));
 
   // Last-resort error handler: log the details, never leak them to clients.
   app.use((err, _req, res, _next) => {
