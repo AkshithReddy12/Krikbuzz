@@ -7,12 +7,15 @@ import { createApp } from '../src/app.js';
 import { signUp } from '../src/auth.js';
 import { pool, query } from '../src/db.js';
 import { createHub } from '../src/hub.js';
+import { createModerator, hasBlockedWord } from '../src/moderation.js';
 import { clearExpiredLimits, take } from '../src/rate-limit.js';
 import { migrate } from '../scripts/migrate.js';
 
 const RUN = `chat-${process.pid}-${Date.now()}`;
 const OTHER = `${RUN}-other`;
 const userIds = [];
+const judged = [];
+let verdict = 'ok';
 let dbUp, server, hub;
 
 before(async () => {
@@ -20,7 +23,8 @@ before(async () => {
   if (!dbUp) return;
   await migrate({ log: () => {} });
   await query(`INSERT INTO matches (id, title, team_a, team_b) VALUES ($1, 't', 'A', 'B'), ($2, 't', 'A', 'B')`, [RUN, OTHER]);
-  const app = createApp();
+  await query("DELETE FROM rate_limits WHERE key IN ('ai-chat-minute', 'ai-chat-day')");
+  const app = createApp({ chatAi: async (q) => { judged.push(q); return verdict; } });
   hub = createHub();
   app.locals.broadcast = hub.broadcast;
   server = app.listen(0);
@@ -34,7 +38,7 @@ after(async () => {
     server.close();
     await query('DELETE FROM matches WHERE starts_with(id, $1)', [RUN]);
     await query('DELETE FROM users WHERE starts_with(email, $1)', [RUN]);
-    await query('DELETE FROM rate_limits WHERE strpos(key, $1) > 0 OR key = ANY($2)', [RUN, userIds.map((id) => `chat:${id}`)]);
+    await query('DELETE FROM rate_limits WHERE strpos(key, $1) > 0 OR key = ANY($2)', [RUN, ['ai-chat-minute', 'ai-chat-day', ...userIds.flatMap((id) => [`chat:${id}`, `ai-chat-fan:${id}`])]]);
   }
   await pool.end();
 });
@@ -127,4 +131,50 @@ chatTest('places free up one by one, and refused tries do not extend the wait', 
   await sleep(1100);
   await clearExpiredLimits();
   assert.equal((await query('SELECT 1 FROM rate_limits WHERE key = $1', [key])).rowCount, 0);
+});
+
+chatTest('a blocked message is refused, never stored or sent, and counts toward the limit', async (t) => {
+  await query("DELETE FROM rate_limits WHERE key = 'ai-chat-minute'");
+  const { say } = await fan('rude');
+  const seen = await watch(t, RUN);
+  verdict = 'Block.';
+  judged.length = 0;
+  t.after(() => { verdict = 'ok'; });
+  const { status, error } = await say('I know where you live, Rao "ok"');
+  assert.deepEqual([status, error], [422, 'message_not_allowed']);
+  assert.deepEqual([judged[0].prompt, judged[0].ifBlocked], [JSON.stringify('I know where you live, Rao "ok"'), 'block']);
+  assert.equal((await say('What a shot! 🔥')).status, 201);
+  assert.equal((await say('f.u.c.k off')).status, 422);
+  assert.equal(judged.length, 1, 'clear cases must not use the AI limit');
+  await say('you again');
+  await say('and again you');
+  assert.equal((await say('What a shot!')).status, 429);
+  await sleep(100);
+  assert.deepEqual(seen.map((m) => m.message.text), ['What a shot! 🔥']);
+  const { messages } = await call('GET');
+  assert.ok(!messages.some((m) => /you|live/.test(m.text)));
+});
+
+chatTest('without AI or over its limits, the word filter decides', async () => {
+  let asked = 0;
+  const using = (reply, limits) => createModerator({ ai: async () => { asked++; return reply; }, perMinute: 100, perDay: 1e6, ...limits });
+  const id = `${RUN}-ai`;
+  for (const reply of [null, '', 'ok', 'I would not block this']) assert.equal(await using(reply)(id, 'you lot'), true, String(reply));
+  assert.equal(await using('BLOCK')(id, 'you lot'), false);
+  assert.equal(await using(null)(id, 'you fucker'), false);
+  assert.equal(asked, 5);
+  assert.equal(await using('block', { perFan: 5 })(id, 'you lot'), true);
+  assert.equal(await using('block', { perDay: 1 })(id, 'you lot'), true);
+  assert.equal(await using('block', { perMinute: 1 })(id, 'you lot'), true);
+  assert.equal(asked, 5);
+  assert.equal(await using('block', { perFan: 6 })(id, 'you lot'), false, 'a refusal by the minute limit gives the place back');
+});
+
+test('the word filter sees through common tricks, and leaves ordinary words alone', () => {
+  for (const text of ['FUCK', 'fuuuuck this', 'f u c k', 'f*ck you', 'motherfucker', 'b1tch', 'n1gg3rs', 'ｆｕｃｋ', 'fu\u200bck', 'fúck', 'kill yourself', 'madarchod', 'what a sh0t, b!tch']) {
+    assert.equal(hasBlockedWord(text), true, text);
+  }
+  for (const text of ['Pakistan won', 'Niger', 'Scunthorpe', 'killer over', 'smashed him', 'a b c d', 'retired hurt', 'six!!! 4 more', 'Fakhar Zaman', 'cocktail', '6 4 6 4']) {
+    assert.equal(hasBlockedWord(text), false, text);
+  }
 });

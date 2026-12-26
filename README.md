@@ -45,7 +45,7 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 | `POST /api/matches/:id/predictions` with `{ innings, over, bucket }` | `{ prediction }`, or `409` if the over isn't open or you already predicted it. During innings 2, add `game` with the next game's number to predict its innings 1 |
 | `GET /api/matches/:id/predictions` | `{ predictions }`, your own, newest first |
 | `GET /api/matches/:id/leaderboard` | `{ leaderboard }`, also sent live as `{ "type": "leaderboard" }` after each scored over |
-| `POST /api/matches/:id/chat` with `{ text }` | `{ message }`, also sent live as `{ "type": "chat" }`. `429` after 5 messages in 10 seconds |
+| `POST /api/matches/:id/chat` with `{ text }` | `{ message }`, also sent live as `{ "type": "chat" }`. `422` if the message is abusive, `429` after 5 messages in 10 seconds |
 | `GET /api/matches/:id/chat` | `{ messages }`, the latest 50, oldest first |
 | `POST /api/matches/:id/ask` with `{ question }` | `{ answer }`. `429` after 10 questions in a minute |
 | `POST /api/matches/:id/simulate` with `{ balls }` | Admins only: bowls 1 to 36 balls now |
@@ -62,7 +62,7 @@ A ball's `over` is 0-based. `seq` never restarts, even when the demo match loops
 as `{ "type": "ball", "seq": 126, ... }`. To reconnect, send the last `seq` you received.
 Without `since`, only new balls are sent.
 
-## AI commentary
+## AI
 
 Every ball has a `commentary` line, built from its own facts. With `GEMINI_API_KEY` set in `.env`,
 AI adds a few words of colour to each line after the over, sent live as
@@ -71,3 +71,9 @@ names or results, so it can't state a false fact.
 
 "Ask the match" answers are written by our code from the stored balls. AI only picks
 which topic a freely worded question is about. Unclear questions are refused.
+
+Chat messages are checked before anyone sees them, first by a word filter and then by AI. Without a key,
+or over the free limits, the word filter decides alone.
+
+With a key on Gemini's free tier, chat messages and freely worded questions go to Google, which may use
+them to improve its products. Names, emails and ids are never sent.

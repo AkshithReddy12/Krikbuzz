@@ -69,13 +69,14 @@ test('Gemini gives text, or null when it fails, and then rests', async (t) => {
   t.after(() => { server.closeAllConnections(); server.close(); });
   const start = (options) => {
     const ask = createGemini({ apiKey: 'k', model: 'm', url: `http://127.0.0.1:${server.address().port}`, timeoutMs: 500, ...options });
-    return () => ask({ system: 's', prompt: 'p' });
+    return () => ask({ system: 's', prompt: 'p', ifBlocked: 'blocked' });
   };
   const answer = (text, finishReason = 'STOP') => ({ body: { candidates: [{ finishReason, content: { parts: [{ text: 'hmm', thought: true }, { text }] } }] } });
   reply = answer(' Six! ');
   assert.equal(await start()(), 'Six!');
   assert.deepEqual(seen, [['/v1beta/models/m:generateContent', 'k']]);
   for (reply of [answer('Six and', 'MAX_TOKENS'), { body: { promptFeedback: {} } }]) assert.equal(await start()(), null);
+  for (reply of [answer('', 'SAFETY'), { body: { promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } } }]) assert.equal(await start()(), 'blocked');
   for (reply of [{ status: 429 }, undefined]) { // out of quota, then no answer at all
     const ask = start();
     seen = [];
