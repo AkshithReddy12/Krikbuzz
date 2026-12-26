@@ -25,10 +25,17 @@
         <div><span id="overs"></span>Overs</div>
       </div>
       <p id="state">&nbsp;</p>
+      <ul id="players"></ul>
       <ol id="this-over" aria-label="This over"></ol>
+      <p id="last-game" hidden></p>
     </section>
     <div id="problem" role="alert" hidden><p></p><button type="button">Try again</button></div>
-    <section id="feed" aria-label="Commentary"><p class="empty">Loading the match</p></section>
+    <div role="tablist" aria-label="Match">
+      <button type="button" role="tab" id="tab-feed" aria-controls="feed">Commentary</button>
+      <button type="button" role="tab" id="tab-card" aria-controls="card">Scorecard</button>
+    </div>
+    <section id="feed" role="tabpanel" aria-labelledby="tab-feed" tabindex="0"><p class="empty">Loading the match</p></section>
+    <section id="card" role="tabpanel" aria-labelledby="tab-card" tabindex="0"><p class="empty">Loading the scorecard</p></section>
   </main>
   <p id="announce" class="sr" aria-live="polite"></p>
   <noscript>Krikbuzz Live needs JavaScript to show the live score.</noscript>

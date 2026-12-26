@@ -36,7 +36,12 @@ export function createApp({
   });
 
   // The page loads nothing from other sites, and can't be put in a frame.
-  app.use((_req, res, next) => { res.set('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'"); next(); });
+  app.use((req, res, next) => {
+    // Safari before 16 doesn't count the live connection as 'self', so its address is named.
+    const host = /^[\w.:[\]-]+$/.test(req.headers.host ?? '') ? req.headers.host : '';
+    res.set('Content-Security-Policy', `default-src 'self'; connect-src 'self'${host && ` ws://${host} wss://${host}`}; frame-ancestors 'none'`);
+    next();
+  });
   app.get('/scorecard.js', (_req, res) => res.sendFile(file('src/scorecard.js'))); // the same rules as the server
   app.get('/fonts/archivo.woff2', (_req, res) => res.sendFile(file('node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2'), { maxAge: '1y' }));
   app.use(express.static(file('public')));

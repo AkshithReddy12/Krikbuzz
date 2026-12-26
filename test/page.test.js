@@ -51,8 +51,14 @@ test('the page and its files are served, with a policy against outside scripts',
   t.after(() => server.close());
   const get = (path) => fetch(`http://127.0.0.1:${server.address().port}${path}`);
   const page = await get('/');
-  assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
+  const host = `127.0.0.1:${server.address().port}`;
+  assert.equal(page.headers.get('content-security-policy'), `default-src 'self'; connect-src 'self' ws://${host} wss://${host}; frame-ancestors 'none'`);
   for (const [, path] of `${await page.text()} src="/fonts/archivo.woff2"`.matchAll(/(?:href|src)="(\/[^"]+)"/g)) assert.equal((await get(path)).status, 200, path);
-  for (const path of ['/scorecard.js', '/state.js']) assert.match((await get(path)).headers.get('content-type'), /javascript/);
+  for (const path of ['/scorecard.js', '/state.js', '/main.js']) {
+    const script = await get(path);
+    assert.match(script.headers.get('content-type'), /javascript/);
+    // Older iPhones don't have these, and one missing method breaks the whole page.
+    assert.doesNotMatch(await script.text(), /\.(toReversed|toSorted|toSpliced|with|findLast|findLastIndex)\(|\.aria[A-Z]/, path);
+  }
   assert.equal((await get('/package.json')).status, 404);
 });
