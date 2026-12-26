@@ -95,6 +95,8 @@ matchesRouter.post('/:id/chat', requireUser, async (req, res) => {
   if (!text) return res.status(400).json({ error: 'text must be 1 to 280 characters' });
   const { retryAfter } = await take([[`chat:${req.user.id}`, 5]], 10);
   if (retryAfter) return tooMany(res, 'too_many_messages', retryAfter);
+  // A blocked message is never stored or sent, but it still counts toward the limit.
+  if (!await req.app.locals.isAllowed(req.user.id, text)) return res.status(422).json({ error: 'message_not_allowed' });
   const message = await addMessage(req.match.id, req.user.id, text);
   req.app.locals.broadcast?.(req.match.id, { type: 'chat', message });
   res.status(201).json({ message });

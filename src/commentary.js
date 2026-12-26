@@ -59,8 +59,8 @@ function describe(balls) {
 }
 
 // One request covers an over. Gemini's free tier is reported to allow about 500
-// requests a day, so commentary uses half and leaves the rest for "Ask the match".
-export function createCommentator({ ask, onLine, isWatched = () => true, perMinute = 8, perDay = 250 }) {
+// requests a day, shared with chat and "Ask the match". An over takes about 15 seconds.
+export function createCommentator({ ask, onLine, isWatched = () => true, perMinute = 4, perDay = 170 }) {
   let busy = false;
   // Called for every ball. Never awaited by the match, and never throws.
   return async function comment(b) {

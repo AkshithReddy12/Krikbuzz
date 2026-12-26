@@ -2,14 +2,20 @@ import express from 'express';
 import { createAsk } from './ask.js';
 import { config } from './config.js';
 import { createGemini } from './gemini.js';
+import { createModerator } from './moderation.js';
 import { authRouter } from './routes/auth.js';
 import { matchesRouter } from './routes/matches.js';
 
 // Builds the Express app without starting a server, so tests can mount it
 // on a random port and production can attach the WebSocket hub to it later.
-export function createApp({ ai = createGemini() } = {}) {
+export function createApp({
+  ai = createGemini(),
+  // Its own pause and a shorter wait, because a fan is waiting to see their message.
+  chatAi = createGemini({ timeoutMs: 6000, pauseMs: 30_000 }),
+} = {}) {
   const app = express();
   app.locals.askMatch = createAsk({ ai });
+  app.locals.isAllowed = createModerator({ ai: chatAi });
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxyHops);
   app.use(express.json({ limit: '16kb' }));

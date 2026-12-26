@@ -7,7 +7,7 @@ export function createGemini({
   timeoutMs = 10_000, pauseMs = 60_000, // real replies have taken over 6 seconds
 } = {}) {
   let pausedUntil = 0;
-  return async function ask({ system, prompt }) {
+  return async function ask({ system, prompt, ifBlocked = null }) {
     if (!apiKey || Date.now() < pausedUntil) return null;
     try {
       const res = await fetch(`${url}/v1beta/models/${model}:generateContent`, {
@@ -21,8 +21,11 @@ export function createGemini({
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`status ${res.status}`);
-      const reply = (await res.json()).candidates?.[0];
-      if (reply?.finishReason !== 'STOP') return null; // cut short or blocked
+      const body = await res.json();
+      const reply = body.candidates?.[0];
+      // Google's own safety check stopped it.
+      if (body.promptFeedback?.blockReason || ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII'].includes(reply?.finishReason)) return ifBlocked;
+      if (reply?.finishReason !== 'STOP') return null; // cut short
       return reply.content?.parts?.map((p) => (p.thought ? '' : p.text ?? '')).join('').trim() || null;
     } catch (err) {
       // Out of quota or down: stop asking for a while instead of failing each time.

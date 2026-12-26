@@ -93,11 +93,11 @@ test('AI picks only a topic, and cannot bring back a misleading answer', () => {
   assert.match(read('Did Krikbuzz win?', 'result'), /^There is no result yet/);
   assert.match(read('Has Simulator got much left to chase?', 'chase'), /^Simulator XI need 21 runs/);
   assert.match(read('Who was the last man dismissed?', 'last_wicket'), /^The last wicket was Arjun Rao/);
-  assert.match(read('How many overs left for them to get there?', 'chase'), /^Simulator XI need 21 runs/);
+  for (const q of ['How many overs left for them to get there?', 'How many overs are left?', 'How many overs do they have left?']) assert.match(read(q, 'chase'), /^Simulator XI need 21 runs/, q);
   for (const reply of ['none', '', 'Rao made 99.', 'constructor', 'top_scorer, or player', '{"topic":"score"}']) assert.equal(read('How is it going?', reply), null, reply);
   // Real Gemini picked some of these topics. The answer would be about something else.
   for (const [question, reply] of [['How many runs in 3 overs?', 'over'], ['How many runs in the last over?', 'over'], ['How many wides has Krikbuzz given?', 'extras'],
-    ['How many extras bowled by Krikbuzz?', 'extras'], ['Extras by Krikbuzz?', 'extras'], ['wickets for Krikbuzz', 'wickets'], ['How many wickets have Krikbuzz got?', 'wickets'], ['Who have Krikbuzz got out?', 'wickets'],
+    ['How many extras bowled by Krikbuzz?', 'extras'], ['Extras by Krikbuzz?', 'extras'], ['wickets for Krikbuzz', 'wickets'], ['How many wickets have Krikbuzz got?', 'wickets'], ['Who have Krikbuzz got out?', 'wickets'], ['How many batters have Krikbuzz put out?', 'wickets'],
     ['most runs in an innings', 'top_scorer'], ["Who took Rao's wicket?", 'last_wicket'], ['Who dismissed Kohli?', 'player'], ['Is Rao better than Grant?', 'player'],
     ['When did Rao reach 10?', 'player'], ['How many fours has Reddy conceded?', 'player'], ['How many sixes were hit off Reddy?', 'player'], ['Krikbuzz or Simulator, who scored more?', 'score'],
     ['How quickly did they score in the first innings?', 'chase'], ['Who is Krikbuzz bowling with?', 'last_ball'],
@@ -146,12 +146,12 @@ test('POST ask: login, limits, refusals and AI', async (t) => {
   for (reply of ['none', 'Kohli made 500.']) assert.match((await post('How is Kohli doing?'))[1].answer, /^I can only answer from this game's/);
   reply = 'top_scorer';
   const free = 'Which player leads the run charts?';
-  for (let i = 0; i < 3; i++) assert.match((await post(free))[1].answer, /Vikram Shah, 12 off 6 balls/);
-  assert.deepEqual([asked[3].prompt, asked.length], [free, 6]);
+  for (let i = 0; i < 2; i++) assert.match((await post(free))[1].answer, /Vikram Shah, 12 off 6 balls/);
+  assert.deepEqual([asked[3].prompt, asked.length], [free, 5]);
   assert.match((await post(free))[1].answer, /^I can't work out/, 'over the AI limit for a minute');
-  assert.equal(asked.length, 6);
+  assert.equal(asked.length, 5);
   const rest = await Promise.all(Array.from({ length: 6 }, () => post('score')));
-  assert.deepEqual([200, 429].map((s) => rest.filter(([status]) => status === s).length), [2, 4]);
+  assert.deepEqual([200, 429].map((s) => rest.filter(([status]) => status === s).length), [3, 3]);
   // Only 2 a day for each fan. A fan who is over that, or refused by the minute limit, uses up nothing.
   await clear();
   const other = `${user.id}-b`;
