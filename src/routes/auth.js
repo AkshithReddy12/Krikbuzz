@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { logIn, requireUser, signUp } from '../auth.js';
+import { hasBlockedWord } from '../moderation.js';
 import { take, tooMany } from '../rate-limit.js';
 
 export const authRouter = Router();
@@ -16,7 +17,8 @@ authRouter.post('/signup', async (req, res) => {
   const problem =
     (!(isText(email, 3, 254) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) && 'a valid email is required') ||
     (!isText(password, 8, 128) && 'password must be 8 to 128 characters') ||
-    (!isText(name, 1, 60) && 'name must be 1 to 60 characters');
+    (!isText(name, 1, 60) && 'name must be 1 to 60 characters') ||
+    (hasBlockedWord(name) && 'please choose another name'); // names show in chat and on the leaderboard
   if (problem) return res.status(400).json({ error: problem });
   const session = await signUp({ email, password, name });
   if (!session) return res.status(409).json({ error: 'email_taken' });

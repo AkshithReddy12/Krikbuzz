@@ -38,7 +38,7 @@ after(async () => {
     server.close();
     await query('DELETE FROM matches WHERE starts_with(id, $1)', [RUN]);
     await query('DELETE FROM users WHERE starts_with(email, $1)', [RUN]);
-    await query('DELETE FROM rate_limits WHERE strpos(key, $1) > 0 OR key = ANY($2)', [RUN, ['ai-chat-minute', 'ai-chat-day', ...userIds.flatMap((id) => [`chat:${id}`, `ai-chat-fan:${id}`])]]);
+    await query('DELETE FROM rate_limits WHERE strpos(key, $1) > 0 OR key = ANY($2)', [RUN, ['ai-chat-minute', 'ai-chat-day', ...userIds.flatMap((id) => [`chat:${id}`, `ai-chat-fan:${id}`, `ai-chat-fan-minute:${id}`])]]);
   }
   await pool.end();
 });
@@ -147,7 +147,8 @@ chatTest('a blocked message is refused, never stored or sent, and counts toward 
   assert.equal((await say('f.u.c.k off')).status, 422);
   assert.equal(judged.length, 1, 'clear cases must not use the AI limit');
   await say('you again');
-  await say('and again you');
+  assert.equal((await say('idiot 3')).status, 422, 'over the AI limit for one fan, so the strict list decides');
+  assert.equal(judged.length, 2);
   assert.equal((await say('What a shot!')).status, 429);
   await sleep(100);
   assert.deepEqual(seen.map((m) => m.message.text), ['What a shot! 🔥']);
@@ -155,26 +156,35 @@ chatTest('a blocked message is refused, never stored or sent, and counts toward 
   assert.ok(!messages.some((m) => /you|live/.test(m.text)));
 });
 
-chatTest('without AI or over its limits, the word filter decides', async () => {
+chatTest('without AI or over its limits, a stricter list decides', async () => {
   let asked = 0;
-  const using = (reply, limits) => createModerator({ ai: async () => { asked++; return reply; }, perMinute: 100, perDay: 1e6, ...limits });
+  const using = (reply, limits) => createModerator({ ai: async () => { asked++; return reply; }, perMinute: 100, perDay: 1e6, perFanMinute: 100, ...limits });
   const id = `${RUN}-ai`;
-  for (const reply of [null, '', 'ok', 'I would not block this']) assert.equal(await using(reply)(id, 'you lot'), true, String(reply));
+  for (const reply of [null, '', 'ok', 'I would not block this', 'ok or block']) assert.equal(await using(reply)(id, 'you lot'), true, String(reply));
   assert.equal(await using('BLOCK')(id, 'you lot'), false);
   assert.equal(await using(null)(id, 'you fucker'), false);
-  assert.equal(asked, 5);
-  assert.equal(await using('block', { perFan: 5 })(id, 'you lot'), true);
+  assert.equal(await using('ok')(id, 'what an idiot shot'), true, 'AI decides when it can');
+  assert.equal(await using(null)(id, 'what an idiot shot'), false);
+  assert.equal(asked, 8);
+  assert.equal(await using('block', { perFan: 8 })(id, 'you lot'), true);
   assert.equal(await using('block', { perDay: 1 })(id, 'you lot'), true);
   assert.equal(await using('block', { perMinute: 1 })(id, 'you lot'), true);
-  assert.equal(asked, 5);
-  assert.equal(await using('block', { perFan: 6 })(id, 'you lot'), false, 'a refusal by the minute limit gives the place back');
+  assert.equal(await using('block', { perFanMinute: 8 })(id, 'you lot'), true);
+  assert.equal(asked, 8);
+  // From the review: all of these were posted once the AI limit was used up.
+  const noAi = using(null);
+  for (const text of ['you are an idiot', 'go die', 'I will kill you', 'you bastard', 'piece of shit', 'I will find you and hurt you', 'I know where you live', "you're so stupid", 'Hope Rao dies', 'break his legs', 'you all are trash',
+    'call 98765 43210', 'cash at www.bet.com', 'kutte', 'sh1t', 'I-D-I-O-T']) assert.equal(await noAi(id, text), false, text);
+  for (const text of ['Terrible bowling from Reddy today', 'Smashed him out of the park!', 'killer over', 'He will break the record', 'Dickwella and Cockburn', 'We will beat you tomorrow', 'classic shot, passed 100',
+    'Rao needs to find his form', 'that shot was a bit chancy', '176/5 in 20.0 overs', 'the crowd goes wild!!', 'diehard fan']) assert.equal(await noAi(id, text), true, text);
+  assert.equal(await using('block', { perFan: 37 })(id, 'you lot'), false, 'a refusal by the minute limit gives the place back');
 });
 
 test('the word filter sees through common tricks, and leaves ordinary words alone', () => {
-  for (const text of ['FUCK', 'fuuuuck this', 'f u c k', 'f*ck you', 'motherfucker', 'b1tch', 'n1gg3rs', 'ｆｕｃｋ', 'fu\u200bck', 'fúck', 'kill yourself', 'madarchod', 'what a sh0t, b!tch']) {
+  for (const text of ['FUCK', 'fuuuuck this', 'f u c k', 'f*ck you', 'motherfucker', 'b1tch', 'n1gg3rs', 'ｆｕｃｋ', 'fu\u200bck', 'fúck', 'kill yourself', 'madarchod', 'what a sh0t, b!tch', 'kill yourself!!', 'kys!!', 'g4ndu!!', 'kys!!you', 'b i t c h', 'bit-ch', 'bítch', 'bit\u200bch', 'gandu!!', 'fck you', 'f**k you', 'fu ck you', 'fu-ck', 'kill-yourself', 'asshole', 'chutiye', 'मादरचोद']) {
     assert.equal(hasBlockedWord(text), true, text);
   }
-  for (const text of ['Pakistan won', 'Niger', 'Scunthorpe', 'killer over', 'smashed him', 'a b c d', 'retired hurt', 'six!!! 4 more', 'Fakhar Zaman', 'cocktail', '6 4 6 4']) {
+  for (const text of ['Pakistan won', 'Niger', 'Scunthorpe', 'killer over', 'smashed him', 'a b c d', 'retired hurt', 'six!!! 4 more', 'Fakhar Zaman', 'cocktail', '6 4 6 4', 'a bit challenging', 'who reached 50?', 'if u ckeck', 'Fukushima', 'गाड़ी', 'शानदार शॉट']) {
     assert.equal(hasBlockedWord(text), false, text);
   }
 });

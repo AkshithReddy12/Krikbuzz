@@ -73,7 +73,7 @@ names or results, so it can't state a false fact.
 which topic a freely worded question is about. Unclear questions are refused.
 
 Chat messages are checked before anyone sees them, first by a word filter and then by AI. Without a key,
-or over the free limits, the word filter decides alone.
+or over the free limits, a stricter word list decides instead of AI.
 
 With a key on Gemini's free tier, chat messages and freely worded questions go to Google, which may use
 them to improve its products. Names, emails and ids are never sent.

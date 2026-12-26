@@ -131,7 +131,7 @@ test('production needs a secret and the number of proxies', () => {
 authTest('bad input is a 400', async () => {
   const good = account('bad');
   for (const change of [{ email: 'nope' }, { email: 7 }, { email: 'a\0@b.co' }, { password: 'short' },
-    { password: 'x'.repeat(129) }, { password: null }, { name: '  ' }, { name: { a: 1 } }]) {
+    { password: 'x'.repeat(129) }, { password: null }, { name: '  ' }, { name: 'fuck you all' }, { name: { a: 1 } }]) {
     assert.equal((await signup({ ...good, ...change })).status, 400, JSON.stringify(change));
   }
   assert.equal((await signup()).status, 400);
