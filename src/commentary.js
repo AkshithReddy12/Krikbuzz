@@ -29,7 +29,7 @@ const BATTING = `shot stroke timing power class clean crisp sweet sweetly timed 
 const COLOUR = {
   six: `${BATTING} huge massive mighty monster enormous sails soars flies launched`,
   four: `${BATTING} races speeds rope fence to`,
-  wicket: 'breakthrough huge key crucial vital big celebrations celebrate fielding side delight delighted joy gone for',
+  wicket: 'breakthrough huge key crucial vital big celebrations celebrate delight delighted joy gone for',
   extra: 'untidy loose gift extra bonus wasteful messy careless frustrating costly',
   dot: 'tight accurate disciplined bowling bowler pressure builds building control quiet nothing precise',
   runs: 'sensible smart neat tidy placement busy running soft hands touch calm composed good batting with from',

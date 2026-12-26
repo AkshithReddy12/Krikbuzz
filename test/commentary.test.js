@@ -52,7 +52,8 @@ test('the AI can only add colour that fits the ball', () => {
   // From the review of an earlier version, which let these through.
   const lies = ['Kohli applauds from the balcony.', '(Kohli style)', 'like KOHLI there', 'kohli', 'now they need just six to win', 'sixth',
     'tenth', 'trio', 'a run a ball', 'Reddy now has {batterRuns} wickets.', 'run-out', 'castled', 'it is over', 'it is given', 'Rao is out!', 'Rao survives',
-    'What a fifty', 'pure class, 50 up', 'pure class ５０', 'What a shót', '<b>what a moment</b>', 'the first', 'so so '.repeat(20), 'wow', ''];
+    'What a fifty', 'pure class, 50 up', 'pure class ５０', 'What a shót', '<b>what a moment</b>', 'the first', 'so so '.repeat(20), 'wow', '',
+    'Brilliant fielding, what a moment.'];
   for (const lie of lies) for (const kind in balls) assert.equal(checkColour(lie, balls[kind]), null, `${kind}: ${lie}`);
   // Words for one result can't describe another.
   assert.deepEqual([['gone', 'six'], ['mighty shot', 'wicket'], ['the breakthrough', 'dot'], ['the boundary', 'runs'], ['it sails', 'four'], ['so tight', 'extra']]
@@ -67,7 +68,7 @@ test('Gemini gives text, or null when it fails, and then rests', async (t) => {
   }).listen(0);
   t.after(() => { server.closeAllConnections(); server.close(); });
   const start = (options) => {
-    const ask = createGemini({ apiKey: 'k', model: 'm', url: `http://127.0.0.1:${server.address().port}`, timeoutMs: 100, ...options });
+    const ask = createGemini({ apiKey: 'k', model: 'm', url: `http://127.0.0.1:${server.address().port}`, timeoutMs: 500, ...options });
     return () => ask({ system: 's', prompt: 'p' });
   };
   const answer = (text, finishReason = 'STOP') => ({ body: { candidates: [{ finishReason, content: { parts: [{ text: 'hmm', thought: true }, { text }] } }] } });
