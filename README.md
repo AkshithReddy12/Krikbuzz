@@ -36,7 +36,7 @@ hour) of balls are kept. Points on the leaderboard stay. Settings are listed in 
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/health` | `{ "status": "ok" }` |
+| `GET /api/health` | `{ "status": "ok", "proxyHops": 0 }` |
 | `GET /api/matches` | `{ matches }`, live first, each with its current score |
 | `GET /api/matches/:id` | `{ match, scorecard }` for the current game |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every stored ball after `seq` in order. Without `since`, the current game |
@@ -78,6 +78,23 @@ PORT=3001 npm start   # in a second terminal, with the same settings
 Without Redis, or while it is down, balls still reach every fan within half a second, because each copy
 also checks Postgres. Other messages reach only fans of the copy they were sent on. When Redis is back,
 every page gets `{ "type": "refresh" }` and loads what it missed.
+
+## Deploy to Render
+
+`render.yaml` describes one web service and one Postgres database, both free, in Singapore.
+
+1. In the Render Dashboard, choose **New > Blueprint** and pick this repo. Check the plan it shows, then apply it.
+2. Render asks for `GEMINI_API_KEY`. Leave it empty to run without AI. `JWT_SECRET` is generated for you.
+3. Open `https://<your-app>.onrender.com/api/health`. If `proxyHops` isn't 1, put that number in
+   `TRUST_PROXY_HOPS` in `render.yaml` and merge it. Until then, fans may share one address in the log in limits.
+4. To make an admin, sign up on the page, then set the role with a `psql` or `npm run set-role` run against the
+   database. It accepts no outside connections, so first add your own address to its access list, and remove it after.
+
+Every push to `main` deploys again, and migrations run before the server starts. On the free plan:
+
+- the app sleeps after 15 minutes without visitors, takes about a minute to wake, and no balls are bowled meanwhile;
+- the database expires 30 days after it is created, has no backups, and only one is allowed per workspace;
+- only one copy of the app can run, so Redis isn't used.
 
 ## AI
 

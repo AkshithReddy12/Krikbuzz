@@ -16,7 +16,12 @@ after(() => new Promise((resolve) => server.close(resolve)));
 test('GET /api/health returns status ok', async () => {
   const res = await fetch(`${baseUrl}/api/health`);
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { status: 'ok' });
+  assert.deepEqual(await res.json(), { status: 'ok', proxyHops: 0 });
+});
+
+test('GET /api/health counts the proxies in front of the app', async () => {
+  const res = await fetch(`${baseUrl}/api/health`, { headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' } });
+  assert.equal((await res.json()).proxyHops, 2);
 });
 
 test('unknown API route returns JSON 404', async () => {
