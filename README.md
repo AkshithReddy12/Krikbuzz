@@ -47,6 +47,7 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 | `GET /api/matches/:id/leaderboard` | `{ leaderboard }`, also sent live as `{ "type": "leaderboard" }` after each scored over |
 | `POST /api/matches/:id/chat` with `{ text }` | `{ message }`, also sent live as `{ "type": "chat" }`. `429` after 5 messages in 10 seconds |
 | `GET /api/matches/:id/chat` | `{ messages }`, the latest 50, oldest first |
+| `POST /api/matches/:id/ask` with `{ question }` | `{ answer }`. `429` after 10 questions in a minute |
 | `POST /api/matches/:id/simulate` with `{ balls }` | Admins only: bowls 1 to 36 balls now |
 
 Send the token as `Authorization: Bearer <token>`. New accounts are fans; make an admin
@@ -67,3 +68,5 @@ Every ball has a `commentary` line, built from its own facts. With `GEMINI_API_K
 AI adds a few words of colour to each line after the over, sent live as
 `{ "type": "commentary", "seq": 126, "text": "..." }`. Its words must all be on a list with no numbers,
 names or results, so it can't state a false fact.
+
+"Ask the match" answers are written by our code from the stored balls. Unclear questions are refused.
