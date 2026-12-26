@@ -1,7 +1,8 @@
 import * as play from './play.js';
 import { $, el, matchApi, matchId, table } from './page.js';
 import { buildScorecard } from './scorecard.js';
-import { addBall, count, gameState, mark, toRow } from './state.js';
+import { addBall, count, feedOrder, gameState, insertNewest, mark, toRow } from './state.js';
+import * as talk from './talk.js';
 
 const balls = []; // the current game
 let match, socket, lastHeard, retryMs, drawing;
@@ -45,13 +46,27 @@ function drawCard({ innings }) {
   ]));
 }
 
-// Adds one ball to the top of the feed, so a reader's place isn't lost.
+// Puts an over or an innings summary in the feed, newest first.
+function addToFeed(node, item) {
+  $('timeline').querySelector('.empty')?.remove();
+  node.dataset.order = feedOrder(item);
+  insertNewest($('timeline'), node);
+}
+
+function drawSummary(summary) {
+  const { game, innings, headline, highlights } = summary;
+  const id = `summary-${game}-${innings}`;
+  $(id)?.remove(); // the AI's version may have replaced it
+  addToFeed(el('section', { id, className: 'summary' }, el('p', { text: innings === 2 ? 'End of the game' : 'End of the first innings' }),
+    el('h2', { text: headline }), el('ul', {}, ...highlights.map((text) => el('li', { text })))), summary);
+}
+
+// Adds one ball to the top of its over, so a reader's place isn't lost.
 function drawBall(ball) {
   const id = `over-${ball.innings}-${ball.over}`;
   const own = balls.filter((b) => b.innings === ball.innings && b.over === ball.over && b.seq <= ball.seq);
   if (!$(id)) {
-    if (!$('feed').querySelector('.over')) $('feed').replaceChildren();
-    $('feed').prepend(el('section', { id, className: `over ${ball.over % 2 ? 'odd' : ''}` }, el('h2', {}, el('span', { text: `${ball.battingTeam}, over ${ball.over + 1}` }), ' ', el('span')), el('ol')));
+    addToFeed(el('section', { id, className: `over ${ball.over % 2 ? 'odd' : ''}` }, el('h2', {}, el('span', { text: `${ball.battingTeam}, over ${ball.over + 1}` }), ' ', el('span')), el('ol')), ball);
   }
   $(id).querySelector('h2 span:last-child').textContent = `${count(own.reduce((n, b) => n + b.runs, 0), 'run')}, ${ball.bowler}`;
   const legalBefore = own.slice(0, -1).filter((b) => b.isLegal).length;
@@ -63,7 +78,8 @@ function onBall(ball) {
   const added = addBall(balls, ball);
   if (!added) return;
   if (added === 'game') {
-    $('feed').replaceChildren();
+    // The last game's summaries stay, under the new game's overs.
+    for (const node of [...$('timeline').children]) if (node.matches('.over') || node.dataset.order < feedOrder({ game: ball.game - 1, innings: 0, over: 0 })) node.remove();
     $('last-game').textContent = `Last game: ${gameState(buildScorecard(before.map(toRow)), match.oversPerInnings)}.`;
     $('last-game').hidden = false;
   }
@@ -75,17 +91,26 @@ function onBall(ball) {
 
 const setConnection = (text, live) => { $('connection').textContent = text; $('connection').classList.toggle('live', live); };
 
+// Balls missed are sent again on connect. The rest is asked for here.
+function refresh() {
+  play.refresh();
+  talk.refresh();
+  get('/summaries').then(({ summaries }) => summaries.forEach(drawSummary)).catch(() => {}); // the next connect tries again
+}
+
 // Asks for everything after the last ball seen, so a dropped connection leaves no gap.
 function connect() {
   const ws = new WebSocket(`${location.origin.replace('http', 'ws')}/ws?matchId=${encodeURIComponent(matchId)}&since=${balls.at(-1)?.seq ?? 0}`);
   socket = ws;
   lastHeard = Date.now();
-  ws.onopen = () => { retryMs = 500; setConnection('Live', true); play.refresh(); };
+  ws.onopen = () => { retryMs = 500; setConnection('Live', true); refresh(); };
   ws.onmessage = ({ data }) => {
     lastHeard = Date.now();
     const message = JSON.parse(data);
     if (message.type === 'ball') onBall(message);
     if (message.type === 'leaderboard') play.onLeaderboard(message.leaderboard);
+    if (message.type === 'chat') talk.onChat(message.message);
+    if (message.type === 'summary') { drawSummary(message.summary); $('announce').textContent = message.summary.headline; }
     if (message.type === 'commentary' && $(`ball-${message.seq}`)) $(`ball-${message.seq}`).textContent = message.text;
   };
   ws.onclose = () => {
@@ -110,7 +135,7 @@ async function load() {
     first.balls.forEach((ball) => { if (addBall(balls, ball)) drawBall(ball); });
     if (!balls.length) {
       $('score-text').textContent = 'No score yet';
-      $('feed').replaceChildren(el('p', { className: 'empty', text: 'No ball has been bowled yet. Commentary starts here with the first one.' }));
+      $('timeline').replaceChildren(el('p', { className: 'empty', text: 'No ball has been bowled yet. Commentary starts here with the first one.' }));
       $('card').replaceChildren(el('p', { className: 'empty', text: 'The scorecard starts with the first ball.' }));
     }
     drawBoard();

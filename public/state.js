@@ -49,3 +49,12 @@ export function gameState(card, oversPerInnings) {
   if (done) return need === 1 ? 'The game was a tie' : `${innings[0].battingTeam} won by ${count(need - 1, 'run')}`;
   return `Need ${count(need, 'run')} from ${count(left, 'ball')} to win`;
 }
+
+// Where a feed item goes. An innings summary (no `over`) comes after all its overs.
+export const feedOrder = ({ game, innings, over = 999 }) => (game * 10 + innings) * 1000 + over;
+
+// Puts a node in a list that has the newest first, even when it arrives late.
+export function insertNewest(list, node) {
+  const older = [...list.children].find((n) => Number(n.dataset.order) <= Number(node.dataset.order));
+  list.insertBefore(node, older ?? null);
+}
