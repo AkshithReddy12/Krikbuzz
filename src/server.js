@@ -1,5 +1,7 @@
 import { createApp } from './app.js';
+import { createCommentator } from './commentary.js';
 import { config } from './config.js';
+import { createGemini } from './gemini.js';
 import { createHub } from './hub.js';
 import { leaderboard } from './predictions.js';
 import { clearExpiredLimits } from './rate-limit.js';
@@ -20,13 +22,19 @@ const sendLeaderboard = async (matchId) => {
 app.locals.onScored = sendLeaderboard;
 app.locals.broadcast = hub.broadcast;
 
+const comment = createCommentator({ ask: createGemini(), onLine: hub.broadcast, isWatched: hub.isWatched });
+app.locals.onBall = (ball) => {
+  hub.wake(ball.match_id);
+  comment(ball); // not awaited: the match never waits for AI
+};
+
 setInterval(() => {
   clearExpiredLimits().catch((err) => console.error('could not clear old limits:', err.message));
 }, 10 * 60_000).unref();
 
 const simulator = createSimulator({
   intervalMs: config.simulatorIntervalMs,
-  onBall: (ball) => hub.wake(ball.match_id),
+  onBall: app.locals.onBall,
   onScored: sendLeaderboard,
 });
 if (config.simulatorEnabled) simulator.start();

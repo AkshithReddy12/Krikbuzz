@@ -22,6 +22,10 @@ export const config = Object.freeze({
   trustProxyHops: Number(env.TRUST_PROXY_HOPS) || 0,
   // Without a secret, logins end at every restart, but tokens can't be forged.
   jwtSecret: env.JWT_SECRET || randomBytes(32).toString('hex'),
+  // AI is optional. Without a key, every ball keeps its ready-made line.
+  geminiApiKey: env.GEMINI_API_KEY || '',
+  geminiModel: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  geminiUrl: env.GEMINI_URL || 'https://generativelanguage.googleapis.com',
   simulatorEnabled: env.SIMULATOR !== 'off',
   simulatorIntervalMs: Number(env.SIM_INTERVAL_MS) || 2500,
 });

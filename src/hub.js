@@ -111,6 +111,7 @@ export function createHub({
   return {
     attach: (server) => server.on('upgrade', onUpgrade),
     wake,
+    isWatched: (matchId) => channels.has(matchId),
     // Sends any other message, such as chat, to every fan of a match.
     broadcast(matchId, message) {
       const data = JSON.stringify(message);

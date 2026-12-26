@@ -43,7 +43,9 @@ matchesRouter.post('/:id/simulate', requireUser, requireAdmin, async (req, res) 
   if (!TEAMS[req.match.team_a] || !TEAMS[req.match.team_b]) {
     return res.status(422).json({ error: 'no_players_for_this_match' });
   }
-  const simulator = createSimulator({ matchId: req.match.id, onScored: req.app.locals.onScored });
+  const simulator = createSimulator({
+    matchId: req.match.id, onBall: req.app.locals.onBall, onScored: req.app.locals.onScored,
+  });
   const balls = [];
   try {
     while (balls.length < count) {

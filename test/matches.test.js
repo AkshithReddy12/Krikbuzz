@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
+import { readyMadeLine } from '../src/commentary.js';
 import { pool, query } from '../src/db.js';
 import { migrate } from '../scripts/migrate.js';
 import { createSimulator } from '../src/simulator/runner.js';
@@ -62,6 +63,7 @@ apiTest('a ball is returned exactly as stored', async () => {
       battingTeam: r.batting_team, batter: r.batter, nonStriker: r.non_striker, bowler: r.bowler,
       runs: r.runs_bat + r.extras, runsBat: r.runs_bat, extras: r.extras, extraType: r.extra_type,
       isLegal: r.is_legal, wicketKind: r.wicket_kind, dismissed: r.dismissed, at: r.created_at.toISOString(),
+      commentary: readyMadeLine(r),
     });
   });
 });

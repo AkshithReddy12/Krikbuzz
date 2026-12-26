@@ -1,4 +1,5 @@
 // Match reads shared by the REST API and, later, the WebSocket hub.
+import { readyMadeLine } from './commentary.js';
 import { query } from './db.js';
 import { ballTotal, buildScorecard } from './scorecard.js';
 
@@ -22,6 +23,7 @@ export function publicBall(row) {
     wicketKind: row.wicket_kind,
     dismissed: row.dismissed,
     at: row.created_at,
+    commentary: row.commentary ?? readyMadeLine(row),
   };
 }
 
@@ -34,6 +36,10 @@ const publicMatch = (row) => ({
   status: row.status,
   game: row.game,
 });
+
+// Balls with their AI line, if they have one.
+const BALLS = `SELECT b.*, c.text AS commentary FROM balls b
+  LEFT JOIN commentary c ON (c.match_id, c.seq) = (b.match_id, b.seq)`;
 
 // Checks since and matchId values that come from clients.
 export const isSeq = (value) => typeof value === 'string' && /^\d{1,15}$/.test(value);
@@ -73,7 +79,7 @@ export async function listMatches() {
 
 export async function gameBalls(match) {
   const { rows } = await query(
-    'SELECT * FROM balls WHERE match_id = $1 AND game = $2 ORDER BY seq', [match.id, match.game],
+    `${BALLS} WHERE b.match_id = $1 AND b.game = $2 ORDER BY b.seq`, [match.id, match.game],
   );
   return rows;
 }
@@ -81,7 +87,7 @@ export async function gameBalls(match) {
 // Every ball after seq, across games: this is what a reconnecting fan missed.
 export async function ballsSince(matchId, seq, limit = null) {
   const { rows } = await query(
-    'SELECT * FROM balls WHERE match_id = $1 AND seq > $2::bigint ORDER BY seq LIMIT $3', [matchId, seq, limit],
+    `${BALLS} WHERE b.match_id = $1 AND b.seq > $2::bigint ORDER BY b.seq LIMIT $3`, [matchId, seq, limit],
   );
   return rows;
 }
