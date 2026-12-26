@@ -92,6 +92,30 @@ export async function ballsSince(matchId, seq, limit = null) {
   return rows;
 }
 
+// The demo match never stops, and would add 35,000 balls a day. Called after each
+// game, this keeps the last 6, about an hour of play, so a fan who was away for less
+// still gets every ball. Predictions stay, because the leaderboard adds them all up.
+export const KEEP_GAMES = 6;
+export async function clearOldGames(matchId, batch = 2000) {
+  try {
+    const { rows: [match] } = await query('SELECT game FROM matches WHERE id = $1', [matchId]);
+    const oldest = match.game - KEEP_GAMES + 1; // the oldest game to keep
+    const { rows: [seqs] } = await query(
+      `SELECT (SELECT min(seq) FROM balls WHERE match_id = $1) AS first,
+         (SELECT min(seq) FROM balls WHERE match_id = $1 AND game = $2) AS keep`, [matchId, oldest],
+    );
+    // In batches by seq, so the first run on a big table stays inside the query time limit.
+    // AI lines go with their balls.
+    for (let end = seqs.first; end < seqs.keep;) {
+      end = Math.min(end + batch, seqs.keep);
+      await query('DELETE FROM balls WHERE match_id = $1 AND seq < $2', [matchId, end]);
+    }
+    await query('DELETE FROM innings_summaries WHERE match_id = $1 AND game < $2', [matchId, oldest]);
+  } catch (err) {
+    console.error('could not clear old games:', err.message); // the next game's end tries again
+  }
+}
+
 export async function matchDetail(match) {
   return { match: publicMatch(match), scorecard: buildScorecard(await gameBalls(match)) };
 }

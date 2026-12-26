@@ -29,7 +29,8 @@ over. `over_no` is 0-based. DB tests are skipped when Postgres is not running.
 ## Demo match simulator
 
 The server bowls a ball every 2.5 seconds in the `demo` match, forever. With several
-instances, one bowls and the others stand by. Settings are listed in `.env.example`.
+instances, one bowls and the others stand by. After each game, only the last 6 games (about an
+hour) of balls are kept. Points on the leaderboard stay. Settings are listed in `.env.example`.
 
 ## API
 
@@ -38,7 +39,7 @@ instances, one bowls and the others stand by. Settings are listed in `.env.examp
 | `GET /api/health` | `{ "status": "ok" }` |
 | `GET /api/matches` | `{ matches }`, live first, each with its current score |
 | `GET /api/matches/:id` | `{ match, scorecard }` for the current game |
-| `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every ball after `seq` in order. Without `since`, the current game |
+| `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every stored ball after `seq` in order. Without `since`, the current game |
 | `GET /api/matches/:id/summaries` | `{ summaries }`, a headline and 3 highlights for each finished innings of this game and the last, newest first. Also sent live as `{ "type": "summary" }` |
 | `POST /api/auth/signup` with `{ email, password, name }` | `{ token, user }` |
 | `POST /api/auth/login` with `{ email, password }` | `{ token, user }`, or `429` after too many failed tries |

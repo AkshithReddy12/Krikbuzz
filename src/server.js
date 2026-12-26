@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { createGemini } from './gemini.js';
 import { createHub } from './hub.js';
 import { afterBall } from './live.js';
+import { clearOldGames } from './matches.js';
 import { leaderboard } from './predictions.js';
 import { clearExpiredLimits } from './rate-limit.js';
 import { createSimulator } from './simulator/runner.js';
@@ -29,7 +30,7 @@ app.locals.broadcast = bus.broadcast;
 
 const comment = createCommentator({ ask: ai, onLine: bus.broadcast, isWatched: bus.isWatched });
 const summarize = createSummarizer({ ask: ai, onSummary: bus.broadcast, isWatched: bus.isWatched, words: SUMMARY_WORDS });
-app.locals.onBall = afterBall({ wake: bus.wake, comment, summarize });
+app.locals.onBall = afterBall({ wake: bus.wake, comment, summarize, tidy: clearOldGames });
 
 setInterval(() => {
   clearExpiredLimits().catch((err) => console.error('could not clear old limits:', err.message));

@@ -5,7 +5,7 @@ import { addBall, count, feedOrder, gameState, insertNewest, mark, toRow } from 
 import * as talk from './talk.js';
 
 const balls = []; // the current game
-let match, socket, lastHeard, retryMs, drawing, refreshing;
+let match, socket, lastHeard, retryMs, drawing, refreshing, connected;
 
 function setPlates(id, value) {
   const old = $(id).textContent.padStart(value.length);
@@ -81,7 +81,7 @@ function onBall(ball) {
     // The last game's summaries stay, under the new game's overs.
     for (const node of [...$('timeline').children]) if (node.matches('.over') || node.dataset.order < feedOrder({ game: ball.game - 1, innings: 0, over: 0 })) node.remove();
     $('last-game').textContent = `Last game: ${gameState(buildScorecard(before.map(toRow)), match.oversPerInnings)}.`;
-    $('last-game').hidden = false;
+    $('last-game').hidden = ball.game !== before[0].game + 1; // after a long time away, its end wasn't seen
   }
   drawBall(ball);
   drawing ??= setTimeout(drawBoard, 20); // so a long replay draws the score once, not for every ball
@@ -91,8 +91,16 @@ function onBall(ball) {
 
 const setConnection = (text, live) => { $('connection').textContent = text; $('connection').classList.toggle('live', live); };
 
+// An AI line is the ready-made line with words added, so the longer one is newer.
+function setLine({ seq, text }) {
+  const line = $(`ball-${seq}`);
+  if (line && text.length > line.textContent.length) line.textContent = text;
+}
+
 // Balls missed are sent again on connect. The rest is asked for here.
 function refresh() {
+  if (connected) get('/balls').then(({ balls: all }) => all.forEach((b) => setLine({ seq: b.seq, text: b.commentary }))).catch(() => {});
+  connected = true; // the first time, load() has just asked for them
   play.refresh();
   talk.refresh();
   get('/summaries').then(({ summaries }) => summaries.forEach(drawSummary)).catch(() => {}); // the next connect tries again
@@ -113,7 +121,7 @@ function connect() {
     if (message.type === 'leaderboard') play.onLeaderboard(message.leaderboard);
     if (message.type === 'chat') talk.onChat(message.message);
     if (message.type === 'summary') { drawSummary(message.summary); $('announce').textContent = message.summary.headline; }
-    if (message.type === 'commentary' && $(`ball-${message.seq}`)) $(`ball-${message.seq}`).textContent = message.text;
+    if (message.type === 'commentary') setLine(message);
   };
   ws.onclose = () => {
     setConnection('Reconnecting', false);
