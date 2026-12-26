@@ -13,7 +13,7 @@ const YOU = '(you|u|ya|ur|your|youre|him|his|her|them|their|they)';
 const STRICT_PHRASES = [
   `(kill|murder|stab|shoot|rape|hurt|slap|punch|strangle|bomb) ${YOU}`, 'should be (shot|killed|hanged|beaten|deported)', 'burn in hell', 'get (cancer|aids)', '(send|show) (me )?nudes?', 'go back (to )?(your|ur) (own |home )?(country|village|place)', 'go back (to )?where (you|u) (came|come|belong)', '(find|follow|hunt) (you|u|ya)', 'break (your|ur|his|her|their) (legs?|arms?|neck|face|nose|bones|head)', 'where (you|u|he|she|they) (live|work)s?',
   'dies|(go|should|must|to|and|hope|please|u|you|they) die(?! for)', 'drop dead', 'shut up', 'hate (you|u|them)', 'piece of',
-  `${YOU} (all |are |is |r |look |such |a |an |so |really |just |absolute |complete |total |fucking |bloody ){0,4}(stupid|dumb|trash|garbage|rubbish|ugly|useless|worthless|pathetic|disgusting|animals?|dogs?|pigs?|clowns?)`,
+  `${YOU} (guys |lot |people |fans |boys |all |are |is |r |look |such |a |an |so |really |just |absolute |complete |total |bloody ){0,5}(stupid|dumb|trash|garbage|rubbish|ugly|useless|worthless|pathetic|disgusting|animals?|dogs?|pigs?|clowns?)`,
   '(stupid|dumb|trash|ugly|useless|worthless|pathetic|disgusting) (people|person|man|woman|girl|boy|human|humans|fans?|you|u)',
 ].join('|');
 
@@ -38,7 +38,7 @@ function readings(text) {
 
 export const hasBlockedWord = (text) => readings(text).some((t) => BLOCKED_RE.test(t));
 // Also stops links and phone numbers.
-const failsStrict = (text) => readings(text).some((t) => STRICT_RE.test(t)) || /https?:|www\.|\.(com|net|in|org|co)\b|\d{10}|\d{2,}([ -]\d{2,}){1,4}(?<=(\d[ -]?){10})/i.test(text);
+const failsStrict = (text) => readings(text).some((t) => STRICT_RE.test(t)) || /https?:|www\.|\.(com|net|in|org|co)\b|\d{10}|(?=[\d -]*\d{4})\d{2,}([ -]\d{2,}){1,4}(?<=(\d[ -]?){10})/i.test(text);
 
 // Most chat is like "What a shot!". A message of only these words, which can't be
 // abusive in any order, is posted at once and uses none of the AI limit.

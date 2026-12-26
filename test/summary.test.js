@@ -2,6 +2,9 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { SUMMARY_WORDS } from '../src/commentary.js';
+import { afterBall } from '../src/live.js';
+import { createSimulator } from '../src/simulator/runner.js';
+import { seededRandom } from '../src/simulator/engine.js';
 import { pool, query } from '../src/db.js';
 import { createSummarizer, highlightsOf, readPick, summaries } from '../src/summary.js';
 import { buildScorecard } from '../src/scorecard.js';
@@ -110,4 +113,18 @@ test('finished innings are summed up, with AI or without', async (t) => {
   await query('UPDATE matches SET game = 2 WHERE id = $1', [RUN]);
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api/matches/${RUN}/summaries`);
   assert.deepEqual(await res.json(), { summaries: [chase, first] });
+});
+
+test('the last ball of each innings starts a summary, and every ball a wake-up and a comment', async (t) => {
+  if (!dbUp) return t.skip('Postgres is not running');
+  const id = `${RUN}-live`;
+  await query(`INSERT INTO matches (id, title, team_a, team_b, overs_per_innings) VALUES ($1, 't', 'Krikbuzz XI', 'Simulator XI', 1)`, [id]);
+  const woken = [], commented = [], ended = [];
+  const simulator = createSimulator({ matchId: id, rng: seededRandom(5), onBall: afterBall({ wake: (m) => woken.push(m), comment: (b) => commented.push(b.seq), summarize: (b) => ended.push(b) }) });
+  t.after(() => simulator.stop());
+  const bowled = [];
+  while (bowled.at(-1)?.game !== 2) bowled.push(await simulator.tick());
+  const lastOf = (innings) => bowled.findLast((b) => b.game === 1 && b.innings === innings).seq;
+  assert.deepEqual(ended.map((b) => [b.game, b.innings, b.seq]), [[1, 1, lastOf(1)], [1, 2, lastOf(2)]]);
+  assert.deepEqual([woken, commented], [bowled.map(() => id), bowled.map((b) => b.seq)]);
 });

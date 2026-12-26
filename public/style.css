@@ -4,7 +4,7 @@
 :root { --turf: #e3edda; --stripe: #d3e2c7; --board: #143d2e; --plate: #fbfcf7; --ink: #14241c; --quiet: #41574a; --ball: #a81e2b; --rope: #f2c230; }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--turf); color: var(--ink); font: 1rem/1.5 Archivo, "Arial Narrow", Arial, sans-serif; font-variant-numeric: tabular-nums; }
-ol { list-style: none; padding: 0; }
+ul, ol { list-style: none; padding: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 3px solid var(--ball); outline-offset: 2px; }
 .board :focus-visible, header :focus-visible { outline-color: var(--rope); }
@@ -24,7 +24,10 @@ h1 { font-size: 1.125rem; font-weight: 800; font-stretch: 110%; }
 .plates b.point { min-width: 0; background: none; color: var(--plate); }
 .plates b.new { animation: drop .35s cubic-bezier(.3, 1.5, .6, 1); }
 @keyframes drop { from { transform: perspective(12em) rotateX(-88deg); } }
-#state { margin-bottom: 1rem; font-size: 1.125rem; font-weight: 600; }
+#state { font-size: 1.125rem; font-weight: 600; }
+#players { margin: .75rem 0; }
+#players li, #card h2 { display: flex; justify-content: space-between; gap: 1rem; }
+#last-game { margin-top: .75rem; }
 #this-over { display: flex; flex-wrap: wrap; gap: .375rem; min-height: 2rem; }
 
 .mark { display: inline-grid; place-items: center; min-width: 2rem; height: 2rem; padding: 0 .35rem; border-radius: 1rem; background: var(--plate); color: var(--ink); font-weight: 700; font-stretch: 85%; }
@@ -32,6 +35,11 @@ h1 { font-size: 1.125rem; font-weight: 800; font-stretch: 110%; }
 .mark.six { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--rope); }
 .mark.wicket { background: var(--ball); color: var(--plate); }
 
+[role=tablist] { display: flex; background: var(--plate); }
+[role=tab] { flex: 1; min-height: 3rem; border: 0; border-bottom: 4px solid transparent; background: none; color: var(--quiet); font: inherit; font-weight: 650; cursor: pointer; }
+[role=tab][aria-selected=true] { border-color: var(--board); color: var(--ink); }
+[role=tab]:focus-visible, [role=tabpanel]:focus-visible { outline-offset: -3px; }
+.failed [role=tablist], .failed [role=tabpanel] { display: none; }
 .empty, #problem { padding: 2rem 1rem; }
 #problem button { margin-top: .75rem; min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 3px; background: var(--board); color: var(--plate); font: inherit; font-weight: 650; cursor: pointer; }
 
@@ -43,5 +51,25 @@ h1 { font-size: 1.125rem; font-weight: 800; font-stretch: 110%; }
 .over li > span:first-child { color: var(--quiet); }
 .over .mark { justify-self: center; }
 
-@media (min-width: 48rem) { body { width: 48rem; margin: 0 auto; } html { background: var(--stripe); } }
+#card { padding: 1rem; }
+#card h2 { font-size: 1.25rem; }
+table { width: 100%; margin: .5rem 0 1.5rem; border-collapse: collapse; }
+th, td { padding: .4rem 0 .4rem .5rem; text-align: right; font-weight: 400; vertical-align: top; }
+th:first-child { padding-left: 0; text-align: left; }
+thead th, th small { color: var(--quiet); }
+tbody tr { border-top: 1px solid #b7cba8; }
+td:nth-child(2) { font-weight: 750; }
+th small { display: block; font-size: .875rem; }
+
+@media (max-width: 899px) { [role=tabpanel].closed { display: none; } }
+/* Both panels fit on a wide screen, so there are no tabs. */
+@media (min-width: 900px) {
+  main { display: grid; grid-template-columns: minmax(24rem, 5fr) 6fr; grid-template-rows: auto auto 1fr; }
+  [role=tablist] { display: none; }
+  header { padding: .75rem 2rem; }
+  .board { padding: 1rem 2rem 2rem; }
+  #card { grid-column: 1; padding: 1.5rem 2rem; background: var(--plate); }
+  #feed { grid-column: 2; grid-row: 1 / 4; }
+  .over { padding: 1rem 2rem; }
+}
 @media (prefers-reduced-motion: reduce) { .plates b.new { animation: none; } }
