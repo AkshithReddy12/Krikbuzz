@@ -8,16 +8,25 @@ const PUBLIC_COLUMNS = 'game, innings, over_no AS "over", bucket, points';
 // The lock check and the insert are one statement, and a ball is only sent to
 // fans once it is stored, so anyone who has seen the over's first ball is too
 // late. A UNIQUE constraint stops a second prediction, even in a race.
-export async function predict({ match, userId, innings, over, bucket }) {
+//
+// A prediction is for the current game unless `game` names the next one. That
+// is open for innings 1 while innings 2 is under way: a new game only starts
+// with its first ball, which is too late to predict its first over.
+export async function predict({ match, userId, game = null, innings, over, bucket }) {
   try {
     const { rows } = await query(
-      `INSERT INTO predictions (match_id, user_id, game, innings, over_no, bucket)
-       SELECT m.id, $2, m.game, $3::smallint, $4::smallint, $5 FROM matches m
-       WHERE m.id = $1 AND m.status <> 'completed' AND NOT EXISTS (
-         SELECT 1 FROM balls b WHERE b.match_id = m.id AND b.game = m.game
+      `WITH target AS (
+         SELECT m.id, coalesce($6::int, m.game) AS game FROM matches m
+         WHERE m.id = $1 AND m.status <> 'completed' AND (coalesce($6::int, m.game) = m.game
+           OR ($6::int = m.game + 1 AND $3 = 1 AND EXISTS (
+             SELECT 1 FROM balls b WHERE b.match_id = m.id AND b.game = m.game AND b.innings = 2))))
+       INSERT INTO predictions (match_id, user_id, game, innings, over_no, bucket)
+       SELECT t.id, $2, t.game, $3::smallint, $4::smallint, $5 FROM target t
+       WHERE NOT EXISTS (
+         SELECT 1 FROM balls b WHERE b.match_id = t.id AND b.game = t.game
          AND (b.innings, b.over_no) >= ($3::smallint, $4::smallint))
        RETURNING ${PUBLIC_COLUMNS}`,
-      [match.id, userId, innings, over, bucket],
+      [match.id, userId, innings, over, bucket, game],
     );
     return rows[0] ? { prediction: rows[0] } : { refused: 'locked' };
   } catch (err) {
@@ -50,6 +59,21 @@ export async function scoreFinishedOvers(matchId) {
     [matchId, BUCKETS],
   );
   return rowCount;
+}
+
+// The top 50. Fans with equal points share a rank. Adds up every game of the
+// match, so points survive when the demo loops.
+export async function leaderboard(matchId) {
+  const { rows } = await query(
+    `SELECT rank() OVER (ORDER BY sum(coalesce(p.points, 0)) DESC)::int AS rank,
+       u.id::int AS "userId", u.name, sum(coalesce(p.points, 0))::int AS points,
+       count(p.points)::int AS scored
+     FROM predictions p JOIN users u ON u.id = p.user_id
+     WHERE p.match_id = $1
+     GROUP BY u.id ORDER BY points DESC, scored, u.id LIMIT 50`,
+    [matchId],
+  );
+  return rows;
 }
 
 export async function myPredictions(matchId, userId) {
