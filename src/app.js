@@ -5,6 +5,7 @@ import { headerAddress } from './client-address.js';
 import { config } from './config.js';
 import { createGemini } from './gemini.js';
 import { createModerator } from './moderation.js';
+import { serviceWorker } from './offline.js';
 import { authRouter } from './routes/auth.js';
 import { matchesRouter } from './routes/matches.js';
 
@@ -47,9 +48,14 @@ export function createApp({
     res.set('Content-Security-Policy', `default-src 'self'; connect-src 'self'${host && ` ws://${host} wss://${host}`}; frame-ancestors 'none'`);
     next();
   });
-  app.get('/scorecard.js', (_req, res) => res.sendFile(file('src/scorecard.js'))); // the same rules as the server
-  app.get('/fonts/archivo.woff2', (_req, res) => res.sendFile(file('node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2'), { maxAge: '1y' }));
-  app.use(express.static(file('public')));
+  const scorecard = file('src/scorecard.js'); // the same rules as the server
+  const font = file('node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2');
+  app.get('/scorecard.js', (_req, res) => res.sendFile(scorecard));
+  app.get('/fonts/archivo.woff2', (_req, res) => res.sendFile(font, { maxAge: '1y' }));
+  const worker = serviceWorker(file('public'), { '/scorecard.js': scorecard, '/fonts/archivo.woff2': font });
+  app.get('/sw.js', (_req, res) => res.set('Cache-Control', 'no-cache').type('js').send(worker.script));
+  // sw.js compares this with its own version. See openPage there.
+  app.use(express.static(file('public'), { setHeaders: (res) => res.set('X-Page-Version', worker.version) }));
 
   // Last-resort error handler: log the details, never leak them to clients.
   app.use((err, _req, res, _next) => {

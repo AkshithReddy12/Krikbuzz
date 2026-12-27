@@ -5,7 +5,8 @@ import { addBall, count, feedOrder, gameState, insertNewest, mark, toRow } from 
 import * as talk from './talk.js';
 
 const balls = []; // the current game
-let match, socket, lastHeard, retryMs, drawing, refreshing, connected;
+let match, socket, lastHeard, retryMs, drawing, refreshing, connected, loading;
+const savedKey = `match-v1-${matchId}`; // raise the number when a ball's fields change, so old copies are ignored
 
 function setPlates(id, value) {
   const old = $(id).textContent.padStart(value.length);
@@ -35,6 +36,35 @@ function drawBoard() {
   document.title = `${now.runs}/${now.wickets} (${now.overs}) ${now.battingTeam} | Krikbuzz Live`;
   drawCard(card);
   play.onBall(last, card, match.oversPerInnings);
+  if ($('saved').hidden) save();
+}
+
+// Keeps the game on this device, so its scorecard opens without internet.
+function save() {
+  try { localStorage.setItem(savedKey, JSON.stringify({ match, balls, at: Date.now() })); } catch { /* storage is full or blocked */ }
+}
+
+// Shows the saved game until the live one arrives. Returns false when there is none.
+function showSaved() {
+  if (balls.length) return true;
+  try {
+    const saved = JSON.parse(localStorage.getItem(savedKey));
+    if (!saved) return false;
+    const at = new Date(saved.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    $('saved').textContent = `Saved score from ${at}. The live one shows when you're connected.`;
+    $('saved').hidden = false;
+    match = saved.match;
+    addAll(saved.balls);
+    setConnection('Not connected', false);
+    document.querySelector('main').setAttribute('aria-busy', 'false');
+    return true;
+  } catch { balls.length = 0; return false; } // storage is blocked, or the copy can't be read
+}
+
+function addAll(list) {
+  list.forEach(onBall);
+  $('announce').textContent = ''; // old news
+  drawBoard();
 }
 
 // The innings being played comes first.
@@ -94,7 +124,9 @@ const setConnection = (text, live) => { $('connection').textContent = text; $('c
 // An AI line is the ready-made line with words added, so the longer one is newer.
 function setLine({ seq, text }) {
   const line = $(`ball-${seq}`);
-  if (line && text.length > line.textContent.length) line.textContent = text;
+  if (!line || text.length <= line.textContent.length) return;
+  line.textContent = text;
+  balls.find((b) => b.seq === seq).commentary = text; // for the saved copy
 }
 
 // Balls missed are sent again on connect. The rest is asked for here.
@@ -137,28 +169,44 @@ async function get(path) {
 }
 
 async function load() {
+  if (loading || socket) return;
+  loading = true;
+  const slow = setTimeout(showSaved, 2000); // a sleeping server takes a minute to answer
   $('problem').hidden = true;
   document.querySelector('main').classList.remove('failed');
   try {
     const [detail, first] = await Promise.all([get(''), get('/balls')]);
+    clearTimeout(slow);
+    $('saved').hidden = true;
     match = detail.match;
-    first.balls.forEach((ball) => { if (addBall(balls, ball)) drawBall(ball); });
+    // Start again from what the server says. The saved game may have ended since, and nobody here saw how.
+    balls.length = 0;
+    $('timeline').replaceChildren();
+    addAll(first.balls);
     if (!balls.length) {
       $('score-text').textContent = 'No score yet';
       $('timeline').replaceChildren(el('p', { className: 'empty', text: 'No ball has been bowled yet. Commentary starts here with the first one.' }));
       $('card').replaceChildren(el('p', { className: 'empty', text: 'The scorecard starts with the first ball.' }));
     }
-    drawBoard();
     retryMs = 500;
     connect();
   } catch (err) {
+    clearTimeout(slow);
     setConnection('Not connected', false);
+    if (err.status !== 404 && showSaved()) {
+      talk.refresh(); // says that the chat needs a connection
+      setTimeout(load, 5000);
+      loading = false;
+      return;
+    }
+    $('saved').hidden = true;
     $('problem').querySelector('p').textContent = err.status === 404 ? 'There is no match at this address.' : 'The match could not be loaded. Check your connection, then try again.';
     $('problem').hidden = false;
     document.querySelector('main').classList.add('failed');
     $('score-text').textContent = 'No score to show';
   }
   document.querySelector('main').setAttribute('aria-busy', 'false');
+  loading = false;
 }
 
 const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -189,4 +237,6 @@ setInterval(() => {
   socket.onclose = null;
   socket.close();
 }, 5000);
+window.addEventListener('online', load); // does nothing once the match has loaded
 load();
+navigator.serviceWorker?.register('/sw.js').catch(() => {}); // without it, the page still works online

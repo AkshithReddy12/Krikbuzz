@@ -16,6 +16,8 @@ h1 { font-size: 1.125rem; font-weight: 800; font-stretch: 110%; }
 #connection::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .4em; border-radius: 50%; border: 2px solid var(--rope); }
 #connection.live::before { background: var(--rope); }
 
+#saved { padding: .6rem 1rem; background: var(--rope); font-weight: 650; }
+
 .board { padding: .5rem 1rem 1.25rem; background: var(--board); color: var(--plate); }
 #team { font-size: 1.375rem; font-weight: 700; }
 .plates { display: flex; gap: 1.25rem; align-items: end; margin: .5rem 0 .75rem; }
@@ -103,6 +105,7 @@ th small { display: block; font-size: .875rem; }
   main { display: grid; grid-template-columns: minmax(24rem, 5fr) 6fr; grid-template-rows: auto auto auto 1fr; }
   [role=tablist] { display: none; }
   header { padding: .75rem 2rem; }
+  #saved { padding: .6rem 2rem; }
   .board { padding: 1rem 2rem 2rem; }
   #play { grid-column: 1; grid-row: 2; padding: 1.5rem 2rem; }
   #card { grid-column: 1; grid-row: 3; padding: 1.5rem 2rem; background: var(--plate); }

@@ -90,6 +90,12 @@ It connects 50 fans, drops and reconnects half of them, then has 50 more ask for
 once. It fails on a gap, a repeat, a closed connection, or a ball that takes over a second to reach a fan who
 is up to date. Fans catching up get live balls after the ones they missed; that time is shown separately.
 
+## Without internet
+
+The page can be installed, and opens without internet after one visit. It shows the last game this device
+saw, with the time it was saved, and goes live by itself once connected. `public/sw.js` keeps the page's files
+and `public/main.js` keeps the match. Browsers allow this only on `https` or `localhost`.
+
 ## Deploy to Render
 
 `render.yaml` describes one web service and one Postgres database, both free, in Singapore.
