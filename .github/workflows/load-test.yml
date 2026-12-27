@@ -1,0 +1,26 @@
+# Runs the load test on the live site from GitHub's computers. Started by hand only, because each run
+# puts 100 fans on the live site: Actions > Load test > Run workflow.
+name: Load test
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: load-test # one at a time, so that two runs can't slow each other down
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LIVE_URL: https://krikbuzz-live-mdju.onrender.com
+    steps:
+      # Versions before 7 may not work: version 4 can't fetch this repo, because its commit ids are SHA-256.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Wake the site
+        run: curl -sSf --retry 5 --retry-all-errors --max-time 90 "$LIVE_URL/api/health"
+      - name: Load test
+        run: npm run load-test -- "$LIVE_URL" 50
