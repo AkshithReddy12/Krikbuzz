@@ -1,0 +1,19 @@
+# Only here to check that GitHub can check out this SHA-256 repo. Touches no live site.
+name: Load test
+on:
+  push:
+    branches: [pr30-load-test-on-github]
+permissions:
+  contents: read
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git log -1 --format=%H && node --test test/load-test.test.js
