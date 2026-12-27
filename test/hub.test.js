@@ -135,6 +135,28 @@ hubTest('many fans asking for everything at once share the reading, and miss not
   assert.equal(other.balls.length, 0, 'balls of another match');
 });
 
+hubTest('a replay is sent small to fans who can read that, and says the same to all', async ({ matchId, start, bowl }) => {
+  await bowl(33);
+  await query("INSERT INTO commentary (match_id, seq, text, source) VALUES ($1, 9, $2, 'llm')", [matchId, 'छक्का! 🏏 '.repeat(20)]);
+  const { hub, connect } = await start({ replayBatch: 10 });
+  const join = (perMessageDeflate, since = 0) => {
+    const fan = connect(since, matchId, { perMessageDeflate });
+    fan.ws.on('upgrade', (res) => { fan.socket = res.socket; });
+    return fan;
+  };
+  // Browsers ask for the first. The last three can't point back at earlier balls, or not far.
+  const fans = [true, false, { serverNoContextTakeover: true }, { serverMaxWindowBits: 9 }].map((ask) => join(ask));
+  const later = join(true, 7);
+  await until(() => [...fans, later].every((f) => f.balls.at(-1)?.seq === 33));
+  const [small, ...plain] = fans.map((f) => f.socket.bytesRead);
+  assert.ok(plain.every((bytes) => bytes > 2 * small), `${small} bytes, and plain ${plain}`);
+  hub.broadcast(matchId, { type: 'chat' });
+  await bowl(12);
+  await until(() => [...fans, later].every((f) => f.balls.at(-1)?.seq === 45 && f.other.length === 1));
+  fans.forEach((f) => { assertRun(f, 1); assert.deepEqual(f.balls, fans[1].balls); });
+  assert.deepEqual(later.balls, fans[1].balls.slice(7));
+});
+
 hubTest('no since means live only, and a since from the future still gets live balls', async ({ start, bowl }) => {
   await bowl(4);
   const { connect } = await start();
