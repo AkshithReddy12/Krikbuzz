@@ -1,7 +1,7 @@
 # Runs the load test on the live site from GitHub's computers. Started by hand only, because each run
 # puts 100 fans on the live site: Actions > Load test > Run workflow.
 name: Load test
-on: { workflow_dispatch: , push: { branches: [pr30-load-test-on-github] } } # temporary, to try it before merging
+on: workflow_dispatch
 permissions:
   contents: read
 concurrency: load-test # one at a time, so that two runs can't slow each other down
