@@ -20,6 +20,9 @@ export const config = Object.freeze({
   // Proxies in front of the app. Too high, and clients can fake their address.
   // Too low, and everyone seems to share the proxy's.
   trustProxyHops: Number(env.TRUST_PROXY_HOPS) || 0,
+  // A header in which the proxy puts each fan's address, for hosts where the number of
+  // proxies varies. Only safe when the proxy refuses or replaces one sent by a client.
+  clientIpHeader: (env.CLIENT_IP_HEADER || '').toLowerCase(),
   // Only needed to run more than one copy of the server.
   redisUrl: env.REDIS_URL || '',
   // Without a secret, logins end at every restart, but tokens can't be forged.

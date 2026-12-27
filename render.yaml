@@ -27,9 +27,13 @@ projects:
                   property: connectionString
               - key: JWT_SECRET
                 generateValue: true
-              # Not measured yet. Too low is the safe side: nobody can fake an address.
+              # The number of proxies changes from request to request, so no number is right. Too low is
+              # the safe side: nobody can fake an address. Fans are told apart by the header below, which
+              # Cloudflare, in front of every Render app, sets itself: it answers 403 to anyone who sends one.
               - key: TRUST_PROXY_HOPS
                 value: "1"
+              - key: CLIENT_IP_HEADER
+                value: cf-connecting-ip
               - key: GEMINI_API_KEY # optional, typed into Render, never stored here
                 sync: false
         databases:

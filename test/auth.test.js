@@ -128,6 +128,20 @@ test('production needs a secret and the number of proxies', () => {
   for (const env of [{ JWT_SECRET: '' }, { TRUST_PROXY_HOPS: '' }, { TRUST_PROXY_HOPS: 'true' }]) assert.equal(start(env), 1);
 });
 
+authTest('one address can sign up 1,000 times an hour, and others still can after that', async () => {
+  const ip = `${RUN}-s`;
+  const from = (who, address) => call('POST', '/auth/signup', account(who), null, address);
+  await query("INSERT INTO rate_limits VALUES ($1, array_fill(now(), '{997}'), now() + interval '1 hour')", [`signup:${ip}`]);
+  assert.equal((await call('POST', '/auth/signup', {}, null, ip)).status, 400); // a typing mistake uses up nothing
+  assert.equal((await from('one', ip)).status, 409); // a taken email uses a place
+  const tries = await Promise.all(Array.from({ length: 6 }, (_, i) => from(`many${i}`, ip)));
+  assert.deepEqual(tries.map((r) => r.status).sort(), [201, 201, 429, 429, 429, 429]);
+  const { body } = tries.find((r) => r.status === 429);
+  assert.equal(body.error, 'too_many_attempts');
+  assert.ok(body.retryAfter > 3500 && body.retryAfter <= 3600);
+  assert.equal((await from('other', `${RUN}-t`)).status, 201);
+});
+
 authTest('bad input is a 400', async () => {
   const good = account('bad');
   for (const change of [{ email: 'nope' }, { email: 7 }, { email: 'a\0@b.co' }, { password: 'short' },
