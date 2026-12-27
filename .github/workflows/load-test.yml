@@ -3,17 +3,25 @@ name: Load test
 on:
   push:
     branches: [pr30-load-test-on-github]
-permissions:
-  contents: read
 jobs:
-  load-test:
+  v7:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: git log -1 --format=%H && node --test test/load-test.test.js
+      - run: npm ci && git log -1 --format=%H && node --test test/load-test.test.js
+  clone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci && git log -1 --format=%H && node --test test/load-test.test.js
