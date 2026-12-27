@@ -29,8 +29,8 @@ over. `over_no` is 0-based. DB tests are skipped when Postgres is not running.
 ## Demo match simulator
 
 The server bowls a ball every 2.5 seconds in the `demo` match, forever. With several
-instances, one bowls and the others stand by. After each game, only the last 3 games (about
-half an hour) of balls are kept. Points on the leaderboard stay. Settings are listed in `.env.example`.
+instances, one bowls and the others stand by. After each game, only the last 6 games (about an
+hour) of balls are kept. Points on the leaderboard stay. Settings are listed in `.env.example`.
 
 ## API
 

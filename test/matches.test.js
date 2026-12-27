@@ -91,7 +91,7 @@ apiTest('a match with no balls has an empty scorecard', async () => {
   assert.deepEqual((await get(`/${EMPTY}/balls?since=0`)).body, { balls: [] });
 });
 
-apiTest('old games are cleared, and the last 3 stay with everything about them', async (t) => {
+apiTest('old games are cleared, and the last 6 stay with everything about them', async (t) => {
   const ids = [`${LIVE}-old`, `${LIVE}-other`];
   t.after(() => query('DELETE FROM matches WHERE id = ANY($1)', [ids]));
   await query("INSERT INTO matches (id, title, team_a, team_b, overs_per_innings) SELECT unnest($1::text[]), 't', 'Krikbuzz XI', 'Simulator XI', 1", [ids]);
@@ -107,7 +107,7 @@ apiTest('old games are cleared, and the last 3 stay with everything about them',
   const games = async (table, id) => (await query(`SELECT DISTINCT game FROM ${table} WHERE match_id = $1 ORDER BY game`, [id])).rows.map((r) => r.game);
 
   await clearOldGames(ids[0], 5); // small batches, so it takes several
-  const kept = [3, 4, 5];
+  const kept = [3, 4, 5, 6, 7, 8];
   assert.deepEqual([await games('balls', ids[0]), await games('innings_summaries', ids[0])], [kept, kept]);
   const { balls } = (await get(`/${ids[0]}/balls?since=0`)).body;
   assert.deepEqual(seqs(balls), seqs(all.filter((b) => b.match_id === ids[0] && b.game > 2)), 'no gap in what is left');
