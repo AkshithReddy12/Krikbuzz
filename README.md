@@ -79,6 +79,16 @@ Without Redis, or while it is down, balls still reach every fan within half a se
 also checks Postgres. Other messages reach only fans of the copy they were sent on. When Redis is back,
 every page gets `{ "type": "refresh" }` and loads what it missed.
 
+## Load test
+
+```sh
+npm run load-test -- https://<your-app>.onrender.com 50   # or a local address
+```
+
+It connects 50 fans, drops and reconnects half of them, then has 50 more ask for every stored ball at
+once. It fails on a gap, a repeat, a closed connection, or a ball that takes over a second to reach a fan who
+is up to date. Fans catching up get live balls after the ones they missed; that time is shown separately.
+
 ## Deploy to Render
 
 `render.yaml` describes one web service and one Postgres database, both free, in Singapore.

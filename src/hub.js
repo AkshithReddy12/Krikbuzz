@@ -2,16 +2,24 @@
 // Balls always come from the database. wake() only says "look now", so a missed
 // wake-up delays a ball by up to pollMs but never loses it. The poll also picks
 // up balls bowled by another copy of the server when Redis (see bus.js) is off or down.
-import { WebSocketServer } from 'ws';
+import { Sender, WebSocketServer } from 'ws';
 import { ballsSince, getMatch, isSeq, publicBall } from './matches.js';
 
 const frame = (row) => ({ seq: row.seq, data: JSON.stringify({ type: 'ball', ...publicBall(row) }) });
 
+// Every ball is still its own WebSocket message, but the bytes for many are made once and
+// sent in one write. For a long replay to many fans, that takes about a tenth of the work.
+function pack(balls) {
+  const options = { fin: true, opcode: 1, mask: false, rsv1: false, readOnly: true }; // a whole text message, as ws sends it
+  return { length: balls.length, last: balls.at(-1)?.seq, bytes: Buffer.concat(balls.flatMap(({ data }) => Sender.frame(Buffer.from(data), options))) };
+}
+
 export function createHub({
-  pollMs = 400, heartbeatMs = 30_000, aliveMs = 10_000, maxBufferedBytes = 1e6, replayBatch = 500, closeMs = 5000,
+  pollMs = 400, heartbeatMs = 30_000, aliveMs = 10_000, maxBufferedBytes = 1e6, replayBatch = 100, shareMs = 5000, closeMs = 5000,
 } = {}) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   const channels = new Map(); // matchId -> { fans, lastSeq, reading, readAgain }
+  const shared = new Map(); // 'matchId seq' -> the batch of balls after seq, ready to send
 
   // A fan too slow to keep up is dropped; they reconnect with their last seq.
   function send(fan, data) {
@@ -49,27 +57,48 @@ export function createHub({
     channel.reading = false;
   }
 
+  // Many fans often reconnect together, so for a few seconds they share what was read.
+  // Only a full batch is shared: a shorter one may lack balls bowled since it was read.
+  async function readBatch(matchId, seq, limit) {
+    const key = `${matchId} ${seq}`;
+    const read = async () => pack((await ballsSince(matchId, seq, limit)).map(frame));
+    if (!shared.has(key)) {
+      const batch = read();
+      shared.set(key, batch);
+      setTimeout(() => shared.delete(key), shareMs).unref();
+      batch.catch(() => shared.delete(key));
+      return batch;
+    }
+    const batch = await shared.get(key);
+    return batch.length === limit ? batch : read();
+  }
+
+  // One batch goes out at a time, so live balls get through between them.
+  let turn = Promise.resolve();
+  const nextTurn = () => (turn = turn.then(() => new Promise(setImmediate)));
+
   // Replays missed balls in batches, so a long replay can't fill memory. Live
   // balls queue in fan.waiting, and sendBall skips any the replay covered.
   async function replay(fan, matchId) {
-    let rows;
+    let batch, limit;
     do {
-      rows = await ballsSince(matchId, fan.seq, replayBatch);
-      await Promise.all(rows.map(frame).map(({ seq, data }) => new Promise((sent) => {
-        fan.seq = seq;
-        fan.ws.send(data, sent);
-      })));
-    } while (rows.length === replayBatch && fan.ws.readyState === fan.ws.OPEN);
+      limit = replayBatch - (fan.seq % replayBatch); // so fans who start apart soon read the same batches
+      batch = await readBatch(matchId, fan.seq, limit);
+      await nextTurn();
+      if (!batch.length || fan.ws.readyState !== fan.ws.OPEN) break;
+      await new Promise((sent) => { fan.socket.write(batch.bytes, sent); });
+      fan.seq = batch.last;
+    } while (batch.length === limit);
     const { waiting } = fan;
     fan.waiting = null;
     waiting.forEach((ball) => sendBall(fan, ball));
   }
 
-  function join(ws, match, since) {
+  function join(ws, socket, match, since) {
     const channel = channels.get(match.id) ?? { fans: new Set(), lastSeq: match.last_seq };
     channels.set(match.id, channel);
     // A since from the future would silence the fan, so cap it at the last ball.
-    const fan = { ws, seq: Math.min(since ?? match.last_seq, match.last_seq), waiting: [] };
+    const fan = { ws, socket, seq: Math.min(since ?? match.last_seq, match.last_seq), waiting: [] };
     channel.fans.add(fan); // before the replay reads, so no ball falls in between
     ws.on('error', () => ws.terminate());
     ws.on('pong', () => { ws.silent = false; });
@@ -93,7 +122,7 @@ export function createHub({
       if (since !== null && !isSeq(since)) return reject('400 Bad Request');
       const match = await getMatch(url.searchParams.get('matchId'));
       if (!match) return reject('404 Not Found');
-      wss.handleUpgrade(req, socket, head, (ws) => join(ws, match, since === null ? null : Number(since)));
+      wss.handleUpgrade(req, socket, head, (ws) => join(ws, socket, match, since === null ? null : Number(since)));
     } catch (err) {
       console.error('websocket connect failed:', err.message);
       reject('503 Service Unavailable');

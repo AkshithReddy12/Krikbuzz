@@ -13,6 +13,7 @@
     "dev": "node --env-file-if-exists=.env --watch src/server.js",
     "test": "node --test \"test/**/*.test.js\"",
     "migrate": "node --env-file-if-exists=.env scripts/migrate.js",
+    "load-test": "node scripts/load-test.js",
     "set-role": "node --env-file-if-exists=.env scripts/set-role.js",
     "db:up": "docker compose up -d --wait"
   },
