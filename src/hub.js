@@ -2,6 +2,7 @@
 // Balls always come from the database. wake() only says "look now", so a missed
 // wake-up delays a ball by up to pollMs but never loses it. The poll also picks
 // up balls bowled by another copy of the server when Redis (see bus.js) is off or down.
+import { constants, deflateRawSync } from 'node:zlib';
 import { Sender, WebSocketServer } from 'ws';
 import { ballsSince, getMatch, isSeq, publicBall } from './matches.js';
 
@@ -10,21 +11,43 @@ const frame = (row) => ({ seq: row.seq, data: JSON.stringify({ type: 'ball', ...
 // Every ball is still its own WebSocket message, but the bytes for many are made once and
 // sent in one write. For a long replay to many fans, that takes about a tenth of the work.
 function pack(balls) {
-  const options = { fin: true, opcode: 1, mask: false, rsv1: false, readOnly: true }; // a whole text message, as ws sends it
-  return { length: balls.length, last: balls.at(-1)?.seq, bytes: Buffer.concat(balls.flatMap(({ data }) => Sender.frame(Buffer.from(data), options))) };
+  const texts = balls.map(({ data }) => Buffer.from(data));
+  // A whole text message, as ws sends it. rsv1 marks a compressed one.
+  const join = (parts, rsv1) => Buffer.concat(parts.flatMap((part) => Sender.frame(part, { fin: true, opcode: 1, mask: false, rsv1, readOnly: true })));
+  let small;
+  return {
+    length: balls.length,
+    last: balls.at(-1)?.seq,
+    bytes: join(texts, false),
+    // About a seventh of the size, made when first needed.
+    get smallBytes() { return (small ??= join(texts.map(compress), true)); },
+  };
 }
+
+// Compresses a ball by pointing back at the four before it, which look much the same. The
+// fan has just been sent those, so this is ordinary permessage-deflate (RFC 7692). The first
+// ball of a batch points at nothing, so a batch suits every fan, whatever they got before.
+function compress(text, i, texts) {
+  const before = Buffer.concat(texts.slice(Math.max(0, i - 4), i));
+  const options = { finishFlush: constants.Z_SYNC_FLUSH, windowBits: 12, memLevel: 5 };
+  return deflateRawSync(text, before.length ? { ...options, dictionary: before } : options).subarray(0, -4); // the RFC drops the 00 00 ff ff
+}
+
+// Fans whose connection asks for a smaller memory, or none, between messages get plain balls.
+const takesSmall = (ws, req) => ws.extensions.includes('permessage-deflate')
+  && !/server_(max_window_bits|no_context_takeover)/i.test(req.headers['sec-websocket-extensions']);
 
 export function createHub({
   pollMs = 400, heartbeatMs = 30_000, aliveMs = 10_000, maxBufferedBytes = 1e6, replayBatch = 100, shareMs = 5000, closeMs = 5000,
 } = {}) {
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: { clientNoContextTakeover: true } });
   const channels = new Map(); // matchId -> { fans, lastSeq, reading, readAgain }
   const shared = new Map(); // 'matchId seq' -> the batch of balls after seq, ready to send
 
   // A fan too slow to keep up is dropped; they reconnect with their last seq.
   function send(fan, data) {
     if (fan.ws.bufferedAmount > maxBufferedBytes) fan.ws.terminate();
-    else fan.ws.send(data, () => {});
+    else fan.ws.send(data, { compress: false }, () => {}); // compressing for each fan would cost too much
   }
 
   function sendBall(fan, { seq, data }) {
@@ -86,7 +109,9 @@ export function createHub({
       batch = await readBatch(matchId, fan.seq, limit);
       await nextTurn();
       if (!batch.length || fan.ws.readyState !== fan.ws.OPEN) break;
-      await new Promise((sent) => { fan.socket.write(batch.bytes, sent); });
+      // Only full batches are shared, so only they are worth compressing.
+      const bytes = fan.takesSmall && batch.length === limit ? batch.smallBytes : batch.bytes;
+      await new Promise((sent) => { fan.socket.write(bytes, sent); });
       fan.seq = batch.last;
     } while (batch.length === limit);
     const { waiting } = fan;
@@ -94,11 +119,11 @@ export function createHub({
     waiting.forEach((ball) => sendBall(fan, ball));
   }
 
-  function join(ws, socket, match, since) {
+  function join(ws, req, match, since) {
     const channel = channels.get(match.id) ?? { fans: new Set(), lastSeq: match.last_seq };
     channels.set(match.id, channel);
     // A since from the future would silence the fan, so cap it at the last ball.
-    const fan = { ws, socket, seq: Math.min(since ?? match.last_seq, match.last_seq), waiting: [] };
+    const fan = { ws, socket: req.socket, takesSmall: takesSmall(ws, req), seq: Math.min(since ?? match.last_seq, match.last_seq), waiting: [] };
     channel.fans.add(fan); // before the replay reads, so no ball falls in between
     ws.on('error', () => ws.terminate());
     ws.on('pong', () => { ws.silent = false; });
@@ -122,7 +147,7 @@ export function createHub({
       if (since !== null && !isSeq(since)) return reject('400 Bad Request');
       const match = await getMatch(url.searchParams.get('matchId'));
       if (!match) return reject('404 Not Found');
-      wss.handleUpgrade(req, socket, head, (ws) => join(ws, socket, match, since === null ? null : Number(since)));
+      wss.handleUpgrade(req, socket, head, (ws) => join(ws, req, match, since === null ? null : Number(since)));
     } catch (err) {
       console.error('websocket connect failed:', err.message);
       reject('503 Service Unavailable');
