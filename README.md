@@ -2,7 +2,51 @@
 
 A real-time cricket match centre with AI commentary, predictions, fan chat and "Ask the match".
 
-Work in progress: built in small pull requests.
+Live at <https://krikbuzz-live-mdju.onrender.com>. It sleeps when nobody visits, so the first visit can take a minute.
+
+## Three questions
+
+**How does a fan who reconnects get the balls they missed?** Every ball is stored in Postgres with the next
+number, `seq`, before anyone is told about it. The page remembers the last `seq` it showed and reconnects with
+`?since=<seq>`. The server reads every later ball from Postgres and sends them in order. Live balls wait in a
+queue until that is done, and any already sent are skipped, so there is no gap and no repeat. See `replay` in
+`src/hub.js`. This works for balls from the last 6 games. After longer away, the fan starts at the oldest kept ball.
+
+**What stops the AI from inventing stats?** It never gets to write one. Our code writes every number, name and
+result from the stored balls:
+
+- Commentary: AI may only add words from a fixed list, which has no numbers, names or results. One word off the
+  list and the whole phrase is thrown away (`checkWords` in `src/commentary.js`).
+- Ask the match: AI only picks the topic. Our code works out the answer (`src/ask.js`).
+- Innings summaries: our code writes the highlights and the headline. AI picks the best 3 highlights and may add a
+  short phrase to the headline, from another fixed list with no numbers or names (`readPick` in `src/summary.js`).
+
+Without AI, or when it fails, commentary and summaries use our own lines. Ask the match then answers only plainly
+worded questions and asks for simpler wording otherwise, and a stricter word list checks the chat.
+
+**What breaks first at 100,000 fans?** The processor, because one Node process sends every ball to each fan
+separately. We measured it on a laptop, in a container with the 0.1 CPU and 512 MB that
+[Render's docs](https://render.com/docs/compute-plans) give for a free server:
+
+| Fans watching | Ball bowled until the last fan has it: usual, worst | CPU used |
+|---|---|---|
+| 1,000 | 0.3 s, 0.6 s | 0.05 |
+| 2,000 | 0.9 s, 1.1 s | 0.09 |
+| 4,000 | 1.4 s, 2.5 s. 35 connections were refused on the way | 0.10, all of it |
+| 5,600 | 4.3 s, longer than the 2.5 s between balls. 83 more refused, 135 dropped | 0.10 |
+
+So a free server is good for somewhat under 2,000 fans. The Node process used only 82 MB at the most.
+
+The rest is an estimate from those figures, not a measurement. At 100,000 fans, each ball would need 2 to 5 seconds
+of a full core, depending on the machine, so even one large server would struggle to keep up. After that come:
+
+- the network, at about 35 MB for each ball;
+- everyone reconnecting at once after a restart, because each one costs database reads. Fans already wait a random
+  time before they retry, and share what is read, but 100,000 would probably still queue for minutes.
+
+The way there is more copies behind a load balancer, about 8 full cores for some room to spare. Redis already keeps
+copies in step (see "Running more than one copy"), and only one copy bowls. Beyond that, a hosted service
+built for sending live messages to many people should do the sending.
 
 ## Run locally
 
