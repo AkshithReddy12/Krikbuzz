@@ -53,8 +53,9 @@ export function createApp({
   app.get('/scorecard.js', (_req, res) => res.sendFile(scorecard));
   app.get('/fonts/archivo.woff2', (_req, res) => res.sendFile(font, { maxAge: '1y' }));
   const worker = serviceWorker(file('public'), { '/scorecard.js': scorecard, '/fonts/archivo.woff2': font });
-  app.get('/sw.js', (_req, res) => res.set('Cache-Control', 'no-cache').type('js').send(worker));
-  app.use(express.static(file('public')));
+  app.get('/sw.js', (_req, res) => res.set('Cache-Control', 'no-cache').type('js').send(worker.script));
+  // sw.js compares this with its own version. See openPage there.
+  app.use(express.static(file('public'), { setHeaders: (res) => res.set('X-Page-Version', worker.version) }));
 
   // Last-resort error handler: log the details, never leak them to clients.
   app.use((err, _req, res, _next) => {

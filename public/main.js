@@ -55,7 +55,6 @@ function showSaved() {
     $('saved').hidden = false;
     match = saved.match;
     addAll(saved.balls);
-    connected = true; // so the first connect also asks for what else was missed
     setConnection('Not connected', false);
     document.querySelector('main').setAttribute('aria-busy', 'false');
     return true;
@@ -180,8 +179,9 @@ async function load() {
     clearTimeout(slow);
     $('saved').hidden = true;
     match = detail.match;
-    // The saved game is from a database that has since been replaced.
-    if ((first.balls.at(-1)?.seq ?? 0) < (balls.at(-1)?.seq ?? 0)) { balls.length = 0; $('timeline').replaceChildren(); }
+    // Start again from what the server says. The saved game may have ended since, and nobody here saw how.
+    balls.length = 0;
+    $('timeline').replaceChildren();
     addAll(first.balls);
     if (!balls.length) {
       $('score-text').textContent = 'No score yet';

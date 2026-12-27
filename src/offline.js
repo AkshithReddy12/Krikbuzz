@@ -11,5 +11,6 @@ export function serviceWorker(publicDir, extra) {
   const hash = createHash('sha256').update(script);
   for (const [path, place] of all) hash.update(path).update(readFileSync(place));
   const paths = all.map(([path]) => (path === '/index.html' ? '/' : path));
-  return `const VERSION = '${hash.digest('hex').slice(0, 16)}';\nconst FILES = ${JSON.stringify(paths)};\n${script}`;
+  const version = hash.digest('hex').slice(0, 16);
+  return { version, script: `const VERSION = '${version}';\nconst FILES = ${JSON.stringify(paths)};\n${script}` };
 }
