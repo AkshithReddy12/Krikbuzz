@@ -7,6 +7,8 @@
   <meta name="description" content="Live cricket score, commentary and scorecard.">
   <meta name="theme-color" content="#143D2E">
   <link rel="icon" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/main.js"></script>
 </head>
@@ -16,6 +18,7 @@
     <p id="connection" role="status">Connecting</p>
     <button type="button" id="account">Log in</button>
   </header>
+  <p id="saved" role="status" hidden></p>
   <main aria-busy="true">
     <section class="board" aria-label="Score">
       <p class="sr" id="score-text">Loading the score</p>

@@ -92,7 +92,7 @@ test('the page and its files are served, with a policy against outside scripts',
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(ids, [...new Set(ids)], 'an id used twice');
   for (const [, path] of `${html} src="/fonts/archivo.woff2"`.matchAll(/(?:href|src)="(\/[^"]+)"/g)) assert.equal((await get(path)).status, 200, path);
-  for (const path of ['/scorecard.js', '/state.js', '/main.js', '/page.js', '/account.js', '/play.js', '/talk.js']) {
+  for (const path of ['/scorecard.js', '/state.js', '/main.js', '/page.js', '/account.js', '/play.js', '/talk.js', '/sw.js']) {
     const script = await get(path);
     assert.match(script.headers.get('content-type'), /javascript/);
     // Older iPhones don't have these, and one missing method breaks the whole page.

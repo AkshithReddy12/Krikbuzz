@@ -6,7 +6,7 @@ import { count, nextOver, overName } from './state.js';
 const BUCKETS = { '0-5': '0 to 5', '6-10': '6 to 10', '11+': '11 or more' };
 const buttons = [...document.querySelectorAll('[data-bucket]')];
 let last, target; // the last ball, and the over fans can predict now
-let mine = [], board = [], sending = false;
+let mine = [], board, sending = false;
 
 const same = (a, b) => a.game === b.game && a.innings === b.innings && a.over === b.over;
 const picked = () => target && mine.find((p) => same(p, target));
@@ -24,10 +24,10 @@ function draw() {
     el('span', { text: `${p.innings === 2 ? 'Chase, over' : 'Over'} ${p.over + 1}: ${BUCKETS[p.bucket]}` }), ' ',
     el('span', { text: p.points !== null ? count(p.points, 'point') : isPast(p) ? 'Not bowled' : 'Waiting' }))));
   $('mine-title').hidden = !mine.length;
-  const rows = board.filter((r, i) => i < 10 || r.userId === user()?.id);
+  const rows = (board ?? []).filter((r, i) => i < 10 || r.userId === user()?.id);
   $('leaders').replaceChildren(rows.length
     ? table('Leaderboard', ['Fan', 'Points'], rows.map((r) => [`${r.rank}. ${r.name}`, r.userId === user()?.id ? 'You' : '', r.points]))
-    : el('p', { text: 'No predictions yet. Make the first one.' }));
+    : el('p', { text: board ? 'No predictions yet. Make the first one.' : 'The leaderboard shows here once you\'re connected.' }));
 }
 
 async function loadMine() {
