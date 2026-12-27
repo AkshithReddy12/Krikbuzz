@@ -134,6 +134,9 @@ It connects 50 fans, drops and reconnects half of them, then has 50 more ask for
 once. It fails on a gap, a repeat, a closed connection, or a ball that takes over a second to reach a fan who
 is up to date. Fans catching up get live balls after the ones they missed; that time is shown separately.
 
+A slow or busy internet connection can fail the test by itself. To run it on the live site from GitHub's
+computers instead, open **Actions > Load test** on GitHub and choose **Run workflow**. It never starts by itself.
+
 ## Without internet
 
 The page can be installed, and opens without internet after one visit. It shows the last game this device
