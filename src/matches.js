@@ -93,9 +93,9 @@ export async function ballsSince(matchId, seq, limit = null) {
 }
 
 // The demo match never stops, and would add 35,000 balls a day. Called after each
-// game, this keeps the last 6, about an hour of play, so a fan who was away for less
-// still gets every ball. Predictions stay, because the leaderboard adds them all up.
-export const KEEP_GAMES = 6;
+// game, this keeps the last 3, about half an hour of play, so a fan who was away for less
+// still gets every ball. More would be slow to send to many fans at once. Predictions stay, because the leaderboard adds them all up.
+export const KEEP_GAMES = 3;
 export async function clearOldGames(matchId, batch = 2000) {
   try {
     const { rows: [match] } = await query('SELECT game FROM matches WHERE id = $1', [matchId]);

@@ -29,8 +29,8 @@ over. `over_no` is 0-based. DB tests are skipped when Postgres is not running.
 ## Demo match simulator
 
 The server bowls a ball every 2.5 seconds in the `demo` match, forever. With several
-instances, one bowls and the others stand by. After each game, only the last 6 games (about an
-hour) of balls are kept. Points on the leaderboard stay. Settings are listed in `.env.example`.
+instances, one bowls and the others stand by. After each game, only the last 3 games (about
+half an hour) of balls are kept. Points on the leaderboard stay. Settings are listed in `.env.example`.
 
 ## API
 
@@ -78,6 +78,16 @@ PORT=3001 npm start   # in a second terminal, with the same settings
 Without Redis, or while it is down, balls still reach every fan within half a second, because each copy
 also checks Postgres. Other messages reach only fans of the copy they were sent on. When Redis is back,
 every page gets `{ "type": "refresh" }` and loads what it missed.
+
+## Load test
+
+```sh
+npm run load-test -- https://<your-app>.onrender.com 50   # or a local address
+```
+
+It connects 50 fans, drops and reconnects half of them, then has 50 more ask for every stored ball at
+once. It fails on a gap, a repeat, a closed connection, or a ball that takes over a second to reach a fan who
+is up to date. Fans catching up get live balls after the ones they missed; that time is shown separately.
 
 ## Deploy to Render
 

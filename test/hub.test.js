@@ -113,6 +113,28 @@ hubTest('balls bowled during a replay arrive after it, once', async ({ start, bo
   assertRun(fan, 1);
 });
 
+hubTest('many fans asking for everything at once share the reading, and miss nothing', async ({ matchId, start, bowl }) => {
+  await bowl(8);
+  const { hub, connect } = await start({ pollMs: 60_000, replayBatch: 5 });
+  const early = Array.from({ length: 20 }, () => connect(0));
+  await until(() => early.every((f) => f.balls.length === 8));
+  await bowl(1);
+  hub.wake(matchId);
+  const reads = pool.query.bind(pool);
+  let count = 0;
+  pool.query = (...args) => { count += /b\.seq >/.test(args[0]); return reads(...args); };
+  const late = Array.from({ length: 20 }, () => connect(0)); // the first batch is shared, the second has grown
+  await until(() => late.every((f) => f.balls.length === 9)).finally(() => { pool.query = reads; });
+  [...early, ...late].forEach((f) => assertRun(f, 1));
+  assert.ok(count <= 21, `${count} reads`);
+
+  await query("INSERT INTO matches (id, title, team_a, team_b) VALUES ($1, 't', 'a', 'b')", [`${matchId}-empty`]);
+  const other = connect(0, `${matchId}-empty`);
+  await until(() => isOpen(other));
+  await sleep(100);
+  assert.equal(other.balls.length, 0, 'balls of another match');
+});
+
 hubTest('no since means live only, and a since from the future still gets live balls', async ({ start, bowl }) => {
   await bowl(4);
   const { connect } = await start();
