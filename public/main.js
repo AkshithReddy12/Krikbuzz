@@ -162,8 +162,8 @@ function connect() {
   };
 }
 
-async function get(path) {
-  const res = await fetch(matchApi + path);
+async function get(path, signal) {
+  const res = await fetch(matchApi + path, { signal });
   if (!res.ok) throw Object.assign(new Error(path), { status: res.status });
   return res.json();
 }
@@ -172,11 +172,15 @@ async function load() {
   if (loading || socket) return;
   loading = true;
   const slow = setTimeout(showSaved, 2000); // a sleeping server takes a minute to answer
+  // A connection that went silent may never answer, so give up on it and try a new one.
+  const stop = new AbortController();
+  const limit = setTimeout(() => stop.abort(), 15_000);
   $('problem').hidden = true;
   document.querySelector('main').classList.remove('failed');
   try {
-    const [detail, first] = await Promise.all([get(''), get('/balls')]);
+    const [detail, first] = await Promise.all([get('', stop.signal), get('/balls', stop.signal)]);
     clearTimeout(slow);
+    clearTimeout(limit);
     $('saved').hidden = true;
     match = detail.match;
     // Start again from what the server says. The saved game may have ended since, and nobody here saw how.
@@ -192,6 +196,7 @@ async function load() {
     connect();
   } catch (err) {
     clearTimeout(slow);
+    clearTimeout(limit);
     setConnection('Not connected', false);
     if (err.status !== 404 && showSaved()) {
       talk.refresh(); // says that the chat needs a connection
