@@ -6,7 +6,7 @@ import * as talk from './talk.js';
 
 const balls = []; // the current game
 let match, socket, lastHeard, retryMs, drawing, refreshing, connected, loading;
-const savedKey = `match-${matchId}`;
+const savedKey = `match-v1-${matchId}`; // raise the number when a ball's fields change, so old copies are ignored
 
 function setPlates(id, value) {
   const old = $(id).textContent.padStart(value.length);
@@ -59,7 +59,7 @@ function showSaved() {
     setConnection('Not connected', false);
     document.querySelector('main').setAttribute('aria-busy', 'false');
     return true;
-  } catch { balls.length = 0; return false; } // storage is blocked, or an older page saved it differently
+  } catch { balls.length = 0; return false; } // storage is blocked, or the copy can't be read
 }
 
 function addAll(list) {
