@@ -18,25 +18,31 @@ result from the stored balls:
 - Commentary: AI may only add words from a fixed list, which has no numbers, names or results. One word off the
   list and the whole phrase is thrown away (`checkWords` in `src/commentary.js`).
 - Ask the match: AI only picks the topic. Our code works out the answer (`src/ask.js`).
-- Innings summaries: our code writes the highlights, and AI picks the best 3 (`src/summary.js`).
+- Innings summaries: our code writes the highlights and the headline. AI picks the best 3 highlights and may add a
+  short phrase to the headline, from another fixed list with no numbers or names (`readPick` in `src/summary.js`).
 
-Without AI, or when it fails, everything still works with our own lines.
+Without AI, or when it fails, commentary and summaries use our own lines. Ask the match then answers only plainly
+worded questions and asks for simpler wording otherwise, and a stricter word list checks the chat.
 
 **What breaks first at 100,000 fans?** The processor, because one Node process sends every ball to each fan
-separately. We measured it with a server as small as Render's free one (0.15 CPU, 512 MB):
+separately. We measured it on a laptop, in a container with the 0.1 CPU and 512 MB that
+[Render's docs](https://render.com/docs/compute-plans) give for a free server:
 
-| Fans watching | Ball bowled until the last fan has it | CPU used |
+| Fans watching | Ball bowled until the last fan has it: usual, worst | CPU used |
 |---|---|---|
-| 1,000 | 0.1 s | 0.04 |
-| 4,000 | 0.9 s | 0.10 |
-| 7,700 | 2.6 s, longer than the 2.5 s between balls | 0.13 |
+| 1,000 | 0.3 s, 0.6 s | 0.05 |
+| 2,000 | 0.9 s, 1.1 s | 0.09 |
+| 4,000 | 1.4 s, 2.5 s. 35 connections were refused on the way | 0.10, all of it |
+| 5,600 | 4.3 s, longer than the 2.5 s between balls. 83 more refused, 135 dropped | 0.10 |
 
-So the free server is good for about 4,000 fans. Those figures suggest that 100,000 would need 3.5 to 5
-seconds of a full core for each ball, so even one large server would fall behind. After that come:
+So a free server is good for somewhat under 2,000 fans. The Node process used only 82 MB at the most.
+
+The rest is an estimate from those figures, not a measurement. At 100,000 fans, each ball would need 2 to 5 seconds
+of a full core, depending on the machine, so even one large server would struggle to keep up. After that come:
 
 - the network, at about 35 MB for each ball;
 - everyone reconnecting at once after a restart, because each one costs database reads. Fans already wait a random
-  time before they retry, and share what is read, but 100,000 would still queue for minutes.
+  time before they retry, and share what is read, but 100,000 would probably still queue for minutes.
 
 The way there is more copies behind a load balancer, about 8 full cores for some room to spare. Redis already keeps
 copies in step (see "Running more than one copy"), and only one copy bowls. Beyond that, a hosted service
