@@ -11,8 +11,9 @@ const isText = (value, min, max) =>
 const trim = (value) => (typeof value === 'string' ? value.trim() : value);
 
 // Sign ups allowed in an hour from one address. It is high because a whole office or
-// college can share one.
-const SIGNUPS_PER_HOUR = 100;
+// college can share one. A taken email counts too, or anyone could check without end
+// which emails have an account.
+const SIGNUPS_PER_HOUR = 1000;
 
 // Only these fields are ever read, so a client can't choose its own role.
 authRouter.post('/signup', async (req, res) => {

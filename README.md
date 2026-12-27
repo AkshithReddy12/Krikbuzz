@@ -41,7 +41,7 @@ hour) of balls are kept. Points on the leaderboard stay. Settings are listed in 
 | `GET /api/matches/:id` | `{ match, scorecard }` for the current game |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every stored ball after `seq` in order. Without `since`, the current game |
 | `GET /api/matches/:id/summaries` | `{ summaries }`, a headline and 3 highlights for each finished innings of this game and the last, newest first. Also sent live as `{ "type": "summary" }` |
-| `POST /api/auth/signup` with `{ email, password, name }` | `{ token, user }`. `429` after 100 in an hour from one address |
+| `POST /api/auth/signup` with `{ email, password, name }` | `{ token, user }`. `429` after 1,000 in an hour from one address |
 | `POST /api/auth/login` with `{ email, password }` | `{ token, user }`, or `429` after too many failed tries |
 | `GET /api/auth/me` | `{ user }` |
 | `POST /api/matches/:id/predictions` with `{ innings, over, bucket }` | `{ prediction }`, or `409` if the over isn't open or you already predicted it. During innings 2, add `game` with the next game's number to predict its innings 1 |
