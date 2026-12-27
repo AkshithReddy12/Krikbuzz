@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { logIn, requireUser, signUp } from '../auth.js';
+import { clientAddress } from '../client-address.js';
 import { hasBlockedWord } from '../moderation.js';
 import { take, tooMany } from '../rate-limit.js';
 
@@ -8,6 +9,10 @@ export const authRouter = Router();
 const isText = (value, min, max) =>
   typeof value === 'string' && value.length >= min && value.length <= max && !/\p{Cc}/u.test(value);
 const trim = (value) => (typeof value === 'string' ? value.trim() : value);
+
+// Sign ups allowed in an hour from one address. It is high because a whole office or
+// college can share one.
+const SIGNUPS_PER_HOUR = 100;
 
 // Only these fields are ever read, so a client can't choose its own role.
 authRouter.post('/signup', async (req, res) => {
@@ -20,6 +25,8 @@ authRouter.post('/signup', async (req, res) => {
     (!isText(name, 1, 60) && 'name must be 1 to 60 characters') ||
     (hasBlockedWord(name) && 'please choose another name'); // names show in chat and on the leaderboard
   if (problem) return res.status(400).json({ error: problem });
+  const { retryAfter } = await take([[`signup:${clientAddress(req)}`, SIGNUPS_PER_HOUR]], 3600);
+  if (retryAfter) return tooMany(res, 'too_many_attempts', retryAfter);
   const session = await signUp({ email, password, name });
   if (!session) return res.status(409).json({ error: 'email_taken' });
   res.status(201).json(session);
@@ -57,7 +64,7 @@ authRouter.post('/login', async (req, res) => {
   if (!isText(email, 1, 254) || !isText(password, 1, 128)) {
     return res.status(400).json({ error: 'email and password are required' });
   }
-  const { session, retryAfter } = await logInOnce(req.ip, email, password);
+  const { session, retryAfter } = await logInOnce(clientAddress(req), email, password);
   if (retryAfter) return tooMany(res, 'too_many_attempts', retryAfter);
   if (!session) return res.status(401).json({ error: 'wrong_email_or_password' });
   res.json(session);

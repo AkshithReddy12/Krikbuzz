@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createAsk } from './ask.js';
+import { headerAddress } from './client-address.js';
 import { config } from './config.js';
 import { createGemini } from './gemini.js';
 import { createModerator } from './moderation.js';
@@ -24,9 +25,11 @@ export function createApp({
   app.use(express.json({ limit: '16kb' }));
 
   // proxyHops is what TRUST_PROXY_HOPS should be, when asked without an X-Forwarded-For of your own.
+  // clientIpHeader says if the header named in CLIENT_IP_HEADER arrives.
   app.get('/api/health', (req, res) => {
     const forwarded = req.get('x-forwarded-for');
-    res.json({ status: 'ok', proxyHops: forwarded ? forwarded.split(',').length : 0 });
+    res.json({ status: 'ok', proxyHops: forwarded ? forwarded.split(',').length : 0,
+      ...(config.clientIpHeader && { clientIpHeader: Boolean(headerAddress(req)) }) });
   });
 
   app.use('/api/auth', authRouter);

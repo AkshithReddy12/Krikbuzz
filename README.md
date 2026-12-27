@@ -41,7 +41,7 @@ hour) of balls are kept. Points on the leaderboard stay. Settings are listed in 
 | `GET /api/matches/:id` | `{ match, scorecard }` for the current game |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ balls }`, every stored ball after `seq` in order. Without `since`, the current game |
 | `GET /api/matches/:id/summaries` | `{ summaries }`, a headline and 3 highlights for each finished innings of this game and the last, newest first. Also sent live as `{ "type": "summary" }` |
-| `POST /api/auth/signup` with `{ email, password, name }` | `{ token, user }` |
+| `POST /api/auth/signup` with `{ email, password, name }` | `{ token, user }`. `429` after 100 in an hour from one address |
 | `POST /api/auth/login` with `{ email, password }` | `{ token, user }`, or `429` after too many failed tries |
 | `GET /api/auth/me` | `{ user }` |
 | `POST /api/matches/:id/predictions` with `{ innings, over, bucket }` | `{ prediction }`, or `409` if the over isn't open or you already predicted it. During innings 2, add `game` with the next game's number to predict its innings 1 |
@@ -56,7 +56,8 @@ Send the token as `Authorization: Bearer <token>`. New accounts are fans; make a
 with `npm run set-role -- someone@example.com admin`.
 
 A `429` says how many seconds to wait, in `retryAfter` and the `Retry-After` header. Behind a
-proxy, set `TRUST_PROXY_HOPS` so log in limits see each fan's own address.
+proxy, set `TRUST_PROXY_HOPS`, or `CLIENT_IP_HEADER` if the number of proxies varies, so the log in and
+sign up limits see each fan's own address.
 
 A ball's `over` is 0-based. `seq` never restarts, even when the demo match loops.
 
@@ -95,8 +96,8 @@ is up to date. Fans catching up get live balls after the ones they missed; that 
 
 1. In the Render Dashboard, choose **New > Blueprint** and pick this repo. Check the plan it shows, then apply it.
 2. Render asks for `GEMINI_API_KEY`. Leave it empty to run without AI. `JWT_SECRET` is generated for you.
-3. Open `https://<your-app>.onrender.com/api/health`. If `proxyHops` isn't 1, put that number in
-   `TRUST_PROXY_HOPS` in `render.yaml` and merge it. Until then, fans may share one address in the log in limits.
+3. Open `https://<your-app>.onrender.com/api/health` and check that it says `"clientIpHeader": true`. If not,
+   fans may share one address in the log in and sign up limits, and one of them could use up the limit for others.
 4. To make an admin, sign up on the page, then set the role with a `psql` or `npm run set-role` run against the
    database. It accepts no outside connections, so first add your own address to its access list, and remove it after.
 
